@@ -1,0 +1,535 @@
+:root {
+  --bg-canvas: #090d16;
+  --bg-panel: #0f172a;
+  --bg-panel-elevated: #131c31;
+  --bg-input: #0b1220;
+  --bg-hover: rgba(56, 189, 248, 0.06);
+
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.28);
+  --border-focus: #38bdf8;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --accent-cyan: #38bdf8;
+  --accent-teal: #14b8a6;
+  --accent-indigo: #6366f1;
+
+  --profit: #22c55e;
+  --profit-bg: rgba(34, 197, 94, 0.12);
+  --loss: #ef4444;
+  --loss-bg: rgba(239, 68, 68, 0.12);
+  --warn: #f59e0b;
+  --warn-bg: rgba(245, 158, 11, 0.12);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.35);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root,
+main {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border-inline: none;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  min-height: 100svh;
+}
+
+/* Tabular numerals for prices, P&L, cash, and quantities */
+.tabular-nums,
+.quantora-terminal table td,
+.quantora-terminal table th,
+.quantora-terminal .recharts-cartesian-axis-tick-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Terminal Container */
+.quantora-terminal {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 24px;
+  min-height: 100vh;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color-scheme: dark;
+}
+
+/* Explicit Headings inside Terminal to prevent starter index.css overrides */
+.quantora-terminal h1,
+.quantora-terminal h2,
+.quantora-terminal h3,
+.quantora-terminal .terminal-title {
+  font-family: inherit;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal h1,
+.quantora-terminal .terminal-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.quantora-terminal h2 {
+  margin: 0 0 18px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.quantora-terminal h3 {
+  margin: 0 0 14px;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+/* Top Header */
+.quantora-terminal .terminal-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  margin-bottom: 20px;
+  background: linear-gradient(180deg, rgba(19, 28, 49, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.quantora-terminal .terminal-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.quantora-terminal .feed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+.quantora-terminal .feed-badge--live {
+  color: var(--profit);
+  background: var(--profit-bg);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.quantora-terminal .feed-badge--live::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--profit);
+  box-shadow: 0 0 8px var(--profit);
+}
+
+.quantora-terminal .feed-badge--connecting,
+.quantora-terminal .feed-badge--disconnected {
+  color: var(--warn);
+  background: var(--warn-bg);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.quantora-terminal .feed-badge--connecting::before,
+.quantora-terminal .feed-badge--disconnected::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.quantora-terminal .header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Buttons */
+.quantora-terminal button {
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-primary);
+  background-color: var(--bg-panel-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.08s ease, filter 0.15s ease;
+}
+
+.quantora-terminal button:hover:not(:disabled) {
+  background-color: rgba(30, 41, 59, 0.95);
+  border-color: var(--border-strong);
+}
+
+.quantora-terminal button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.quantora-terminal button:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.quantora-terminal button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.quantora-terminal button.is-active {
+  background-color: rgba(56, 189, 248, 0.16);
+  border-color: var(--accent-cyan);
+  color: #e0f2fe;
+}
+
+.quantora-terminal button.btn-primary {
+  background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #ffffff;
+  padding: 11px 16px;
+}
+
+.quantora-terminal button.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%);
+  border-color: var(--accent-cyan);
+  filter: brightness(1.08);
+}
+
+/* Status & Error Banners */
+.quantora-terminal .banner {
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.quantora-terminal .banner--success {
+  background-color: var(--profit-bg);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.quantora-terminal .banner--error {
+  background-color: var(--loss-bg);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+/* KPI Summary Strip */
+.quantora-terminal .kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.quantora-terminal .kpi-card {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-card);
+}
+
+.quantora-terminal .kpi-card small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.quantora-terminal .kpi-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .kpi-meta {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* Main Workspace Layout */
+.quantora-terminal .workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(320px, 0.9fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.quantora-terminal .workspace-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Cards & Panels */
+.quantora-terminal .panel {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  box-shadow: var(--shadow-card);
+}
+
+.quantora-terminal .ticket-panel {
+  position: sticky;
+  top: 20px;
+}
+
+.quantora-terminal .empty-state {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+/* Live Price Chart Panel */
+.quantora-terminal .chart-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quantora-terminal .chart-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.quantora-terminal .chart-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.quantora-terminal .chart-last-price {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--accent-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .chart-body {
+  width: 100%;
+  height: 230px;
+}
+
+/* Tables */
+.quantora-terminal .table-wrap {
+  overflow-x: auto;
+}
+
+.quantora-terminal table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.quantora-terminal thead th {
+  text-align: left;
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.quantora-terminal tbody td {
+  padding: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.quantora-terminal tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.quantora-terminal tbody tr:hover {
+  background-color: var(--bg-hover);
+}
+
+.quantora-terminal .pnl-positive {
+  color: var(--profit);
+  font-weight: 600;
+}
+
+.quantora-terminal .pnl-negative {
+  color: var(--loss);
+  font-weight: 600;
+}
+
+/* Form Controls (scoped to .quantora-terminal so starter styles never leak) */
+.quantora-terminal input,
+.quantora-terminal select,
+.quantora-terminal textarea {
+  width: 100%;
+  padding: 9px 11px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--text-primary);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  outline: none;
+  color-scheme: dark;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.quantora-terminal input::placeholder,
+.quantora-terminal textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.quantora-terminal select option {
+  background-color: var(--bg-panel);
+  color: var(--text-primary);
+}
+
+.quantora-terminal input:focus,
+.quantora-terminal select:focus,
+.quantora-terminal textarea:focus {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+}
+
+/* Order Ticket Form */
+.quantora-terminal .order-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.quantora-terminal .order-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.quantora-terminal .indicative-price {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  padding: 8px 10px;
+  background-color: var(--bg-input);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .indicative-price strong {
+  color: var(--text-primary);
+}
+
+/* Auth Card */
+.quantora-terminal .auth-card {
+  max-width: 420px;
+  margin: 64px auto;
+  padding: 28px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.quantora-terminal .auth-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.quantora-terminal .auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quantora-terminal .auth-form .banner {
+  margin-bottom: 0;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1024px) {
+  .quantora-terminal .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .quantora-terminal .ticket-panel {
+    position: static;
+  }
+}
+
+@media (max-width: 680px) {
+  .quantora-terminal {
+    padding: 14px;
+  }
+
+  .quantora-terminal .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
