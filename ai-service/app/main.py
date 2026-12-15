@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.schemas import SignalRequest, SignalResponse, BacktestRequest, PortfolioAnalyzeRequest
 from app.indicators import generate_signal, backtest, analyze_portfolio
+from app.models import get_model_status
 
 app = FastAPI(title="Quantora AI Signal Microservice", version="0.1.0")
 
@@ -26,12 +27,18 @@ def health():
     return {"status": "ok", "service": "quantora-ai-signal"}
 
 
+@app.get("/api/v1/models/status")
+def model_status():
+    return get_model_status()
+
+
 @app.post("/api/v1/signals/evaluate", response_model=SignalResponse)
 def evaluate_signal(payload: SignalRequest):
     result = generate_signal(
         symbol=payload.symbol,
         market=payload.market,
         prices=payload.prices,
+        candles=[candle.model_dump() for candle in payload.candles],
     )
     if payload.availableCash and payload.riskPercent:
         price = result["lastPrice"]

@@ -2,10 +2,19 @@ from typing import List, Literal, Dict, Any, Optional
 from pydantic import BaseModel, Field, FiniteFloat
 
 
+class OHLCVCandle(BaseModel):
+    open: FiniteFloat = Field(..., gt=0)
+    high: FiniteFloat = Field(..., gt=0)
+    low: FiniteFloat = Field(..., gt=0)
+    close: FiniteFloat = Field(..., gt=0)
+    volume: FiniteFloat = Field(default=0, ge=0)
+
+
 class SignalRequest(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=24)
     market: Literal["IN", "US"] = "IN"
-    prices: List[float] = Field(..., min_length=2)
+    prices: List[FiniteFloat] = Field(..., min_length=2)
+    candles: List[OHLCVCandle] = Field(default_factory=list)
     availableCash: Optional[float] = 0
     riskPercent: Optional[float] = 1.0
 
@@ -33,6 +42,8 @@ class SignalResponse(BaseModel):
     suggestedStopLoss: Optional[float] = None
     suggestedTarget: Optional[float] = None
     recommendedQty: Optional[float] = None
+    models: Dict[str, Any] = Field(default_factory=dict)
+    featureSummary: Dict[str, float] = Field(default_factory=dict)
 
 class BacktestRequest(BaseModel):
     symbol: str

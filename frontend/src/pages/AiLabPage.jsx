@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import LivePriceChart from '../components/LivePriceChart';
 import { formatMoney } from '../utils/currency';
+import { normalizeOhlcvCandles } from '../utils/ohlcv';
 import { fetchPaperPortfolios, fetchPaperSetupTagStats } from '../services/paperTrading.service';
 import { isUnauthorizedError } from '../services/api';
 
@@ -30,6 +31,31 @@ export default function AiLabPage() {
   const [replayPlaying, setReplayPlaying] = useState(false);
   const [tagStats, setTagStats] = useState([]);
   const [tagStatsError, setTagStatsError] = useState('');
+  const [modelStatus, setModelStatus] = useState(null);
+  const [modelStatusError, setModelStatusError] = useState('');
+  const [diagnosticMode, setDiagnosticMode] = useState('symbols');
+  const [diagnostics, setDiagnostics] = useState([]);
+  const [diagnosticLoading, setDiagnosticLoading] = useState(false);
+  const [diagnosticError, setDiagnosticError] = useState('');
+  useEffect(() => {
+    let active = true;
+    fetch(`${AI_BASE}/api/v1/models/status`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Model status is unavailable.');
+        return response.json();
+      })
+      .then((status) => {
+        if (active) {
+          setModelStatus(status);
+          setModelStatusError('');
+        }
+      })
+      .catch((error) => {
+        if (active) setModelStatusError(error.message || 'Model status is unavailable.');
+      });
+    return () => { active = false; };
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetchPaperPortfolios().then(async (portfolios) => {
@@ -54,6 +80,8 @@ export default function AiLabPage() {
     setComparisons([]);
     setReplayBars([]);
     setReplayPlaying(false);
+    setDiagnostics([]);
+    setDiagnosticError('');
   }
 
   async function getBacktest(bars, config) {
@@ -124,6 +152,62 @@ export default function AiLabPage() {
     }
   }
 
+  async function runModelDiagnostics() {
+    const selectedSymbol = symbol.trim().toUpperCase();
+    if (!selectedSymbol) {
+      setDiagnosticError('Enter a symbol before running model diagnostics.');
+      return;
+    }
+    const cases = diagnosticMode === 'lookbacks'
+      ? [40, 80, 120].map((limit) => ({ symbol: selectedSymbol, limit }))
+      : [...new Set([
+        selectedSymbol,
+        ...(market === 'IN' ? ['RELIANCE', 'TCS', 'INFY'] : ['AAPL', 'MSFT', 'NVDA']),
+      ])].slice(0, 4).map((caseSymbol) => ({ symbol: caseSymbol, limit: 120 }));
+    setDiagnosticLoading(true);
+    setDiagnosticError('');
+    try {
+      const rows = await Promise.all(cases.map(async ({ symbol: caseSymbol, limit }) => {
+        try {
+          const bars = await fetchSymbolHistory(caseSymbol, market, limit);
+          const candles = normalizeOhlcvCandles(bars);
+          if (candles.length < 2) throw new Error('Not enough OHLC history.');
+          const response = await fetch(`${AI_BASE}/api/v1/signals/evaluate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              symbol: caseSymbol,
+              market,
+              prices: candles.map((candle) => candle.close),
+              candles,
+            }),
+          });
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.detail || body.error || 'Signal evaluation failed.');
+          }
+          const result = await response.json();
+          return {
+            symbol: caseSymbol,
+            bars: candles.length,
+            requestedBars: limit,
+            signal: result.signal,
+            confidence: result.confidence,
+            regime: result.regime,
+            models: result.models || {},
+          };
+        } catch (error) {
+          return { symbol: caseSymbol, requestedBars: limit, error: error.message || 'Evaluation failed.' };
+        }
+      }));
+      setDiagnostics(rows);
+    } catch (error) {
+      setDiagnosticError(error.message || 'Model diagnostics failed.');
+    } finally {
+      setDiagnosticLoading(false);
+    }
+  }
+
   useEffect(() => {
     if (!replayPlaying || !replayBars.length || replayIndex >= replayBars.length - 1) return undefined;
     const timer = window.setInterval(() => {
@@ -159,7 +243,7 @@ export default function AiLabPage() {
         <section className="lab-controls">
           <h2>Strategy Backtester</h2>
           <label>Market<select value={market} onChange={(e) => changeMarket(e.target.value)}><option>IN</option><option>US</option></select></label>
-          <label>Symbol<input value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())} /></label>
+          <label>Symbol<input value={symbol} onChange={(e) => { setSymbol(e.target.value.toUpperCase()); setDiagnostics([]); }} /></label>
           <div className="lab-param-grid">
             <label>SMA Fast<input type="number" min="2" max="50" value={shortWindow} onChange={(event) => setShortWindow(Math.max(2, Number(event.target.value) || 2))} /></label>
             <label>SMA Slow<input type="number" min="3" max="100" value={longWindow} onChange={(event) => setLongWindow(Math.max(3, Number(event.target.value) || 3))} /></label>
@@ -172,6 +256,108 @@ export default function AiLabPage() {
           {error && <div className="form-error">{error}</div>}
         </section>
         <section className="lab-results">
+          <section className="lab-model-panel">
+            <h3>Model Runtime &amp; Weights</h3>
+            {modelStatusError && <p className="form-error">{modelStatusError}</p>}
+            {modelStatus ? (
+              <>
+                <p>
+                  {modelStatus.feature_count} shared OHLCV features · LSTM window {modelStatus.sequence_window} bars.
+                  Tree models fit on the supplied history per evaluation; LSTM uses optional configured pretrained weights.
+                </p>
+                <div className="lab-model-status-grid">
+                  {[
+                    ['XGBoost', modelStatus.models?.xgboost],
+                    ['LightGBM', modelStatus.models?.lightgbm],
+                    ['LSTM', modelStatus.models?.lstm],
+                    ['Random Forest Regime', modelStatus.models?.random_forest_regime],
+                    ['Isolation Forest', modelStatus.models?.isolation_forest_anomaly],
+                  ].map(([label, status]) => (
+                    <div className="lab-model-status-card" key={label}>
+                      <b>{label}</b>
+                      <span className={status?.installed && status?.status !== 'fallback' ? 'model-status-ready' : 'model-status-fallback'}>
+                        {status?.status || 'status unknown'}
+                      </span>
+                      <small>
+                        {label === 'LSTM'
+                          ? status?.weights_available ? 'Pretrained checkpoint loaded' : status?.reason || 'No checkpoint loaded'
+                          : status?.weights || (status?.installed ? 'Runtime available' : 'Optional dependency missing')}
+                      </small>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : !modelStatusError && <p>Loading model runtime status…</p>}
+          </section>
+          <section className="lab-diagnostics-panel">
+            <h3>Signal &amp; Regime Diagnostics</h3>
+            <div className="lab-diagnostics-controls">
+              <span>Compare</span>
+              <select value={diagnosticMode} onChange={(event) => { setDiagnosticMode(event.target.value); setDiagnostics([]); }}>
+                <option value="symbols">Symbols · 120 bars</option>
+                <option value="lookbacks">Lookbacks · active symbol</option>
+              </select>
+              <button onClick={runModelDiagnostics} disabled={diagnosticLoading}>
+                {diagnosticLoading ? 'Evaluating…' : 'Run Comparison'}
+              </button>
+            </div>
+            {diagnosticError && <p className="form-error">{diagnosticError}</p>}
+            {diagnostics.length > 0 && (
+              <div className="lab-diagnostics-table-wrap">
+                <table className="lab-diagnostics-table">
+                  <thead>
+                    <tr>
+                      <th>{diagnosticMode === 'symbols' ? 'Symbol' : 'Bars'}</th>
+                      <th>Samples</th><th>Signal</th><th>Confidence</th><th>RF Regime</th>
+                      <th>XGBoost</th><th>LightGBM</th><th>LSTM</th><th>Anomaly</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {diagnostics.map((row) => (
+                      <tr key={`${row.symbol}-${row.requestedBars}`}>
+                        <td>{diagnosticMode === 'symbols' ? row.symbol : row.requestedBars}</td>
+                        {row.error ? (
+                          <td colSpan="8">{row.error}</td>
+                        ) : (
+                          <>
+                            <td>{row.bars}</td>
+                            <td>{row.signal}</td>
+                            <td>{Math.round(Number(row.confidence || 0) * 100)}%</td>
+                            <td>{row.models.random_forest_regime?.regime || row.regime}</td>
+                            <td>{row.models.xgboost?.signal || '—'}</td>
+                            <td>{row.models.lightgbm?.signal || '—'}</td>
+                            <td>{row.models.lstm?.bias || row.models.lstm?.signal || '—'}</td>
+                            <td>{row.models.isolation_forest_anomaly?.is_anomaly ? 'FLAG' : 'Clear'}</td>
+                          </>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {diagnostics.filter((row) => !row.error).map((row) => {
+              const weightGroups = [
+                ['XGBoost', row.models.xgboost?.feature_importance],
+                ['LightGBM', row.models.lightgbm?.feature_importance],
+                ['Random Forest', row.models.random_forest_regime?.feature_importance],
+              ].filter(([, weights]) => Array.isArray(weights) && weights.length > 0);
+              if (!weightGroups.length) return null;
+              return (
+                <details className="lab-feature-weights" key={`weights-${row.symbol}-${row.requestedBars}`}>
+                  <summary>{row.symbol} · {row.requestedBars} bars · fitted feature importance weights</summary>
+                  <div>
+                    {weightGroups.map(([name, weights]) => (
+                      <p key={name}>
+                        <b>{name}</b>
+                        {weights.map((item) => `${item.feature} ${Number(item.weight).toFixed(3)}`).join(' · ')}
+                      </p>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
+          </section>
           {result ? <>
             <div className="metrics-grid">
               <Metric label="Net return" value={`${result.netReturnPct}%`} />

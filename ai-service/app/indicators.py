@@ -1,5 +1,7 @@
 from typing import List, Dict, Any
 import numpy as np
+from app.features import build_feature_frame, feature_summary
+from app.models import run_model_ensemble
 
 
 def compute_sma(prices: np.ndarray, window: int) -> float | None:
@@ -49,8 +51,14 @@ def compute_rsi(prices: np.ndarray, period: int = 14) -> float | None:
     return float(100.0 - (100.0 / (1.0 + rs)))
 
 
-def generate_signal(symbol: str, market: str, prices: List[float]) -> Dict[str, Any]:
-    arr = np.array(prices, dtype=float)
+def generate_signal(
+    symbol: str,
+    market: str,
+    prices: List[float],
+    candles: List[Dict[str, Any]] | None = None,
+) -> Dict[str, Any]:
+    candle_rows, feature_data = build_feature_frame(prices, candles)
+    arr = np.asarray([candle["close"] for candle in candle_rows], dtype=float)
     last_price = float(arr[-1])
 
     sma_short = compute_sma(arr, 5)
@@ -175,7 +183,7 @@ def generate_signal(symbol: str, market: str, prices: List[float]) -> Dict[str, 
     stop_loss = round(last_price - atr * 1.5, 2) if action == "BUY" else round(last_price + atr * 1.5, 2)
     target = round(last_price + atr * 2.5, 2) if action == "BUY" else round(last_price - atr * 2.5, 2)
 
-    return {
+    result = {
         "symbol": symbol.upper(),
         "market": market.upper(),
         "lastPrice": round(last_price, 2),
@@ -199,6 +207,16 @@ def generate_signal(symbol: str, market: str, prices: List[float]) -> Dict[str, 
             "maSpreadPct": round(ma_spread_pct, 4) if ma_spread_pct is not None else None,
             "rsiDispersion": round(rsi_dispersion, 4) if rsi_dispersion is not None else None,
             "atrRatioPct": round(atr_ratio_pct, 4) if atr_ratio_pct is not None else None,
+            "atr14": round(float(feature_data["atr_14_raw"][-1]), 4),
+            "atr14Pct": round(float(feature_data["atr_14_pct"][-1]) * 100, 4),
+            "rollingVolatility": round(float(feature_data["rolling_volatility"][-1]) * 100, 4),
+            "highLowRangeRatio": round(float(feature_data["high_low_range_ratio"][-1]) * 100, 4),
+            "relativeVolume": round(float(feature_data["relative_volume"][-1]), 4),
+            "vwapDistance": round(float(feature_data["vwap_distance"][-1]) * 100, 4),
+            "returns": {
+                str(period): round(float(feature_data[f"return_{period}"][-1]) * 100, 4)
+                for period in (1, 3, 5, 15)
+            },
         },
         "rationale": reasons or ["Insufficient tick variance; holding stance."],
         "reasons": structured_reasons,
@@ -209,7 +227,60 @@ def generate_signal(symbol: str, market: str, prices: List[float]) -> Dict[str, 
         "suggestedStopLoss": stop_loss,
         "suggestedTarget": target,
         "recommendedQty": 0,
+        "featureSummary": feature_summary(feature_data),
     }
+    if any(candle["volume"] > 0 for candle in candle_rows):
+        result["indicators"]["vwapProxy"] = round(float(feature_data["vwap"][-1]), 4)
+        result["indicators"]["vwapProxyMethod"] = "volume-weighted typical price"
+
+    models, ensemble_signal, ensemble_confidence, ensemble_regime = run_model_ensemble(
+        feature_data,
+        arr,
+        action,
+        confidence,
+        regime,
+    )
+    result["models"] = models
+    result["signal"] = ensemble_signal
+    result["confidence"] = ensemble_confidence
+    result["regime"] = ensemble_regime
+    result["suggestedStopLoss"] = round(
+        last_price - atr * 1.5 if ensemble_signal == "BUY" else last_price + atr * 1.5,
+        2,
+    )
+    result["suggestedTarget"] = round(
+        last_price + atr * 2.5 if ensemble_signal == "BUY" else last_price - atr * 2.5,
+        2,
+    )
+    if any(
+        models[name]["available"]
+        for name in ("xgboost", "lightgbm", "lstm")
+    ):
+        result["rationale"].append(
+            f"Model ensemble selected {ensemble_signal} with {round(ensemble_confidence * 100)}% confidence."
+        )
+    anomaly = models["isolation_forest_anomaly"]
+    if anomaly["is_anomaly"]:
+        result["rationale"].append(
+            f"Unusual market activity detected (anomaly score {anomaly['anomaly_score']:.2f})."
+        )
+        result["reasons"].append({
+            "code": "isolation_forest_anomaly",
+            "category": "anomaly",
+            "message": "Recent price, volatility, or volume behavior is unusual.",
+            "value": anomaly["anomaly_score"],
+        })
+    if models["random_forest_regime"]["available"]:
+        result["reasons"].append({
+            "code": "random_forest_regime",
+            "category": "regime",
+            "message": (
+                f"Random Forest regime: {ensemble_regime} "
+                f"({models['random_forest_regime']['confidence']:.0%} confidence)."
+            ),
+            "value": models["random_forest_regime"]["confidence"],
+        })
+    return result
 
 
 def backtest(payload: Dict[str, Any]) -> Dict[str, Any]:

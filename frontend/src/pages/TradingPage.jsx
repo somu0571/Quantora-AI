@@ -7,6 +7,7 @@ import Navbar from '../components/Navbar';
 import { getStoredToken, isUnauthorizedError } from '../services/api';
 import { formatMoney, pnlColorClass } from '../utils/currency';
 import { getPositionLtp, getPositionMarketValue, getPositionPnl } from '../utils/positionPnl';
+import { normalizeOhlcvCandles } from '../utils/ohlcv';
 
 const AI_BASE = import.meta.env.VITE_AI_URL || 'http://127.0.0.1:8000';
 const WS_BASE = (import.meta.env.VITE_WS_URL || 'ws://localhost:4000').replace(/\/$/, '');
@@ -86,6 +87,7 @@ export default function TradingPage() {
   const [maxPositions, setMaxPositions] = useState(5);
   const [dailyLossPercent, setDailyLossPercent] = useState(2);
   const [allowShort, setAllowShort] = useState(false);
+  const [skipOnAnomaly, setSkipOnAnomaly] = useState(false);
   const [scanCountdown, setScanCountdown] = useState(15);
   const [autoLog, setAutoLog] = useState([]);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -175,6 +177,7 @@ export default function TradingPage() {
       autoTrade,
       autoScope,
       allowShort,
+      skipOnAnomaly,
       cooldownSeconds,
       dailyLossPercent,
       history,
@@ -214,6 +217,7 @@ export default function TradingPage() {
     quotes,
     positionTickPrices,
     riskSizedQuantity,
+    skipOnAnomaly,
     symbol,
     tick,
     token,
@@ -444,7 +448,8 @@ export default function TradingPage() {
   }, [toast]);
 
   const evaluateSymbol = useCallback(async (targetSymbol, targetMarket, bars, availableCash) => {
-    const prices = quoteToPrices(bars);
+    const candles = normalizeOhlcvCandles(bars);
+    const prices = candles.map((candle) => candle.close);
     if (prices.length < 2) throw new Error(`Not enough historical prices to evaluate ${targetSymbol}.`);
     const response = await fetch(`${AI_BASE}/api/v1/signals/evaluate`, {
       method: 'POST',
@@ -453,6 +458,7 @@ export default function TradingPage() {
         symbol: targetSymbol,
         market: targetMarket,
         prices,
+        candles,
         availableCash: Number(availableCash) || 0,
         riskPercent: 1.0,
       }),
@@ -859,6 +865,13 @@ export default function TradingPage() {
           ) || targetPortfolio;
           const confidence = Math.round(Number(signalData.confidence || 0) * 100);
           const signalName = signalData.signal || 'HOLD';
+          const anomaly = signalData.models?.isolation_forest_anomaly;
+          if (currentState.skipOnAnomaly && anomaly?.is_anomaly) {
+            appendAutoLog(
+              `${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (Isolation Forest anomaly, score ${Number(anomaly.anomaly_score || 0).toFixed(2)})`
+            );
+            continue;
+          }
           const threshold = Number(currentState.minConfidence);
           if (confidence < threshold) {
             appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (below ${threshold}% threshold)`);
@@ -1099,6 +1112,13 @@ export default function TradingPage() {
   const normalizedReasons = (Array.isArray(ai?.reasons) ? ai.reasons : []).map((reason) => (
     typeof reason === 'string' ? reason : reason?.message || reason?.text || reason?.code || JSON.stringify(reason)
   ));
+  const modelSummaries = [
+    ['XGBoost', ai?.models?.xgboost],
+    ['LightGBM', ai?.models?.lightgbm],
+    ['LSTM', ai?.models?.lstm],
+  ];
+  const randomForestRegime = ai?.models?.random_forest_regime;
+  const anomalyModel = ai?.models?.isolation_forest_anomaly;
   const screenerFilters = [
     ['all', 'All'],
     ['buy', 'BUY Signals'],
@@ -1306,6 +1326,22 @@ export default function TradingPage() {
                           <span>VWAP <b>{ai.indicators?.vwapProxy ?? ai.indicators?.vwap ?? '—'}</b></span>
                           <span>Window H/L <b>{ai.indicators?.priorWindowHigh ?? ai.indicators?.windowHigh ?? '—'} / {ai.indicators?.priorWindowLow ?? ai.indicators?.windowLow ?? '—'}</b></span>
                         </div>
+                        <div className="study-model-breakdown">
+                          <span>
+                            Random Forest
+                            <b>{randomForestRegime?.regime || ai.regime || '—'} · {Math.round(Number(randomForestRegime?.confidence || 0) * 100)}%</b>
+                          </span>
+                          {modelSummaries.map(([name, model]) => (
+                            <span key={name}>
+                              {name}
+                              <b>{model?.signal || '—'} · {Math.round(Number(model?.confidence || 0) * 100)}%</b>
+                            </span>
+                          ))}
+                          <span>
+                            Isolation Forest
+                            <b>{anomalyModel?.is_anomaly ? `ANOMALY · ${Number(anomalyModel.anomaly_score || 0).toFixed(2)}` : 'No anomaly'}</b>
+                          </span>
+                        </div>
                       </div>
                     )}
                   </>
@@ -1344,6 +1380,7 @@ export default function TradingPage() {
                 <span className="auto-cooldown"><input type="number" min="0.5" max="10" step="0.5" value={dailyLossPercent} onChange={(event) => setDailyLossPercent(Math.max(0.5, Number(event.target.value) || 2))} /> %</span>
               </label>
               <label className="auto-risk-toggle" title="Short selling is unsupported by the paper engine; attempts are logged and skipped."><input type="checkbox" checked={allowShort} onChange={(event) => setAllowShort(event.target.checked)} /> Allow Short*</label>
+              <label className="auto-risk-toggle"><input type="checkbox" checked={skipOnAnomaly} onChange={(event) => setSkipOnAnomaly(event.target.checked)} /> Skip on Anomaly</label>
             </div>
           )}
 
@@ -1516,6 +1553,28 @@ export default function TradingPage() {
                     <span>Stop-Loss<b>{formatMoney(ai.suggestedStopLoss, currency)}</b></span>
                     <span>Target<b>{formatMoney(ai.suggestedTarget, currency)}</b></span>
                   </div>
+                  <div className="quant-model-heading">
+                    <span>MODEL VOTES</span>
+                    <span>
+                      RANDOM FOREST · {randomForestRegime?.regime || ai.regime || '—'} · {Math.round(Number(randomForestRegime?.confidence || 0) * 100)}%
+                    </span>
+                  </div>
+                  <div className="quant-model-summary">
+                    {modelSummaries.map(([name, model]) => (
+                      <div className="quant-model-card" key={name}>
+                        <span>{name}</span>
+                        <b>{model?.signal || '—'}</b>
+                        <small>{Math.round(Number(model?.confidence || 0) * 100)}% · {model?.available ? 'model' : 'fallback'}</small>
+                      </div>
+                    ))}
+                  </div>
+                  {anomalyModel?.is_anomaly ? (
+                    <div className="quant-anomaly-warning" role="status">
+                      ISOLATION FOREST FLAG · Unusual market activity ({Number(anomalyModel.anomaly_score || 0).toFixed(2)})
+                    </div>
+                  ) : (
+                    <div className="quant-anomaly-clear">Isolation Forest: no anomaly flagged</div>
+                  )}
                   <button className="quant-apply" onClick={() => { applySignal(); setRightPaneTab('order'); }}>Apply signal to ticket</button>
                 </>
               ) : (

@@ -49,16 +49,18 @@ The command palette opens with `Ctrl+K` or `Cmd+K`. It can search symbols, switc
 
 ### Signals and automation
 
-The FastAPI service evaluates supplied price history using deterministic technical indicators, including SMA(5/15), EMA(9/21), MACD line/signal/histogram, RSI(14), an ATR-style volatility measure, and a VWAP proxy. The current implementation calculates the volatility measure from absolute close-to-close changes and the VWAP proxy as the unweighted mean of supplied closes; neither uses intraday volume. SMA/RSI rule scores determine the action, while MACD and the market-regime classifier add context. The service returns a `BUY`, `SELL`, or `HOLD` signal, confidence, regime (`TRENDING`, `RANGE_BOUND`, or `HIGH_VOL_CHOP`), human-readable and structured rationale, suggested stop/target, and recommended quantity. This is indicator-based analysis, not a trained or predictive machine-learning model.
+The FastAPI service builds shared features from OHLCV candles: 1/3/5/15-bar returns, SMA/EMA distances, MACD, volume-aware VWAP distance, RSI(14), ATR(14)/ATR%, rolling volatility, high-low range, and relative volume. Existing price-only requests remain supported; without volume the VWAP feature uses an unweighted close-price fallback.
+
+The model ensemble reports XGBoost and LightGBM directional probabilities, an optional pretrained LSTM sequence prediction, Random Forest regime classification, and Isolation Forest anomaly detection. XGBoost, LightGBM, and Random Forest models are fit on the supplied rolling history for each evaluation; they are not persisted, globally trained models. LSTM runs only when PyTorch and a compatible checkpoint are configured. Otherwise the service exposes a sequence fallback. If any optional model cannot run or history is too short, a named safe fallback is returned. The ensemble keeps the existing `BUY`/`SELL`/`HOLD`, confidence, regime, rationale, bracket, and quantity fields and adds per-model results and a feature summary. These research signals are not a guarantee of prediction accuracy.
 
 Multi-timeframe confluence runs the signal calculation on `1m`, `5m`, `15m`, and `1h` histories. The `Why` view exposes signal rationale and secondary indicators; the AI Signal & MTF pane gives those details more room.
 
-Auto-Trade can scan the active symbol or watchlist and applies configured minimum confidence, cooldown, maximum positions, daily loss limit, and available-cash/quantity checks. Risk-sized quantity can use the signal's recommendation; otherwise the configured order quantity is bounded by cash. BUY orders receive directional stop/target defaults and the `AI Signal` setup tag. Each scan, skip, execution, and failure is recorded in Auto-Trade Log. Stop-loss/target brackets are evaluated by the backend when market ticks arrive. The paper engine currently does **not** support opening short positions; `SELL` orders must be covered by an open long position.
+Auto-Trade can scan the active symbol or watchlist and applies configured minimum confidence, cooldown, maximum positions, daily loss limit, and available-cash/quantity checks. The optional **Skip on Anomaly** guardrail skips signals flagged by Isolation Forest (or its safe statistical fallback) and records the reason. Risk-sized quantity can use the signal's recommendation; otherwise the configured order quantity is bounded by cash. BUY orders receive directional stop/target defaults and the `AI Signal` setup tag. Each scan, skip, execution, and failure is recorded in Auto-Trade Log. Stop-loss/target brackets are evaluated by the backend when market ticks arrive. The paper engine currently does **not** support opening short positions; `SELL` orders must be covered by an open long position.
 
 ### Portfolio and AI Lab
 
 - **`/portfolio`:** review the active market's cash, used margin, total equity, realized/unrealized/total P&L and return, wins/win rate, India/US portfolio cards, live position rows, and empty-state terminal links. Setup Tag Performance groups closed trades by tag. AI Portfolio Health Doctor reports diversification/concentration notes and rebalancing suggestions. The bounded Order Book can filter All/BUY/SELL.
-- **`/ai-lab`:** run a historical SMA/RSI backtest, compare Current/Trend/Conservative parameter variants, inspect net return, trade count, win rate, drawdown, final equity, net P&L, and equity curve. Historical Replay steps or plays bars at `1x`, `5x`, or `20x`; a scrubber and OHLC readout allow inspection. An execution audit feed and setup-tag performance table provide additional context.
+- **`/ai-lab`:** inspect dependency, model-runtime, and LSTM checkpoint status; compare model signal/regime predictions across symbols or 40/80/120-bar lookbacks; run a historical SMA/RSI backtest and compare Current/Trend/Conservative parameter variants; inspect net return, trade count, win rate, drawdown, final equity, net P&L, and equity curve. Historical Replay steps or plays bars at `1x`, `5x`, or `20x`; a scrubber and OHLC readout allow inspection. An execution audit feed and setup-tag performance table provide additional context.
 - **`/auth`:** register with email verification OTP, sign in with email/password, reset a password by OTP, or use Google sign-in when configured. Protected pages redirect unauthenticated users to sign-in; sign-out is available from the app navigation.
 
 ## Markets and paper portfolios
@@ -179,20 +181,21 @@ Never commit `.env` files, API credentials, OAuth secrets, database URLs, or pro
 
 Restart Vite after changing environment variables. Values prefixed with `VITE_` are bundled into the browser application and must never contain secrets.
 
-### AI service: `ai-service/.env`
+### AI service environment
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:4000` | Additional CORS origins, comma-separated |
+| `QUANTORA_LSTM_WEIGHTS` | Empty | Optional process environment variable containing the path to a compatible PyTorch LSTM checkpoint |
 
-The AI service always allows the local frontend origin shown above.
+The AI service always allows the local frontend origin shown above. Set these values in the process environment before starting Uvicorn. PyTorch is optional and is not installed by the default requirements. Configure `QUANTORA_LSTM_WEIGHTS` only when a trained checkpoint uses the 17-feature order exposed by `/api/v1/models/status` and three output classes ordered `SELL`, `HOLD`, `BUY`. Without a valid checkpoint, the LSTM reports its sequence fallback status.
 
 ## Using the application
 
 1. Open `/` to inspect the market preview and platform capabilities. Choose **Sign In** or **Create Account** to continue.
 2. For email registration, configure SMTP, request an OTP, and verify it. Google sign-in is optional.
 3. In `/terminal`, choose `IN` or `US`, select a symbol from Marketwatch, or open the command palette with `Ctrl+K`/`Cmd+K` to search.
-4. Review the chart and quote, then use **Evaluate**. Inspect the signal, confidence, regime, rationale, indicators, and multi-timeframe confluence; use **Apply** to populate the ticket from a directional signal.
+4. Review the chart and quote, then use **Evaluate**. Inspect the ensemble signal, confidence, per-model votes, Random Forest regime, Isolation Forest anomaly state, rationale, indicators, and multi-timeframe confluence; use **Apply** to populate the ticket from a directional signal.
 5. To scan the market, open the Screener, run it, apply a filter, and sort by a result column. Select a row to load that symbol in the terminal.
 6. Submit a paper order from the Order Ticket. Set quantity and order type, and optionally expand **Risk & brackets** to enter a stop, target, setup tag, or risk preset. Filled orders update cash, positions, and order history.
 7. To close an open long position, use **Exit** in the Positions dock. The backend credits proceeds, records realized P&L and setup tag, and refreshes the account snapshot.
@@ -267,23 +270,30 @@ The FastAPI interactive schema is available at `/docs`.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | Service health |
+| `GET` | `/api/v1/models/status` | Model dependencies, runtime/fallback state, feature columns, and LSTM checkpoint availability |
 | `POST` | `/api/v1/signals/evaluate` | Evaluate a symbol/market and supplied price series |
 | `POST` | `/api/v1/backtest` | Backtest a strategy configuration over supplied prices |
 | `POST` | `/api/v1/portfolio/analyze` | Analyze allocation and concentration from supplied holdings |
 
 #### Evaluate a signal
 
-`prices` is a sequence of numeric closing prices. The request schema requires at least two values.
+`prices` is a sequence of numeric closing prices and requires at least two values. An optional `candles` array can provide aligned OHLCV data for the shared feature pipeline. Omitting it preserves compatibility with price-only clients.
 
 ```json
 {
   "symbol": "RELIANCE",
   "market": "IN",
-  "prices": [1451.2, 1455.4, 1449.8, 1460.1, 1464.7],
+  "prices": [1451.2, 1455.4],
+  "candles": [
+    {"open": 1450.0, "high": 1454.0, "low": 1449.0, "close": 1451.2, "volume": 120000},
+    {"open": 1451.2, "high": 1457.0, "low": 1450.5, "close": 1455.4, "volume": 132000}
+  ],
   "availableCash": 100000,
   "riskPercent": 1
 }
 ```
+
+Signal responses retain the existing terminal fields and add `models` (XGBoost, LightGBM, LSTM, Random Forest regime, Isolation Forest anomaly) and `featureSummary`. Each model result includes availability/mode information so the UI can distinguish a fitted model from a fallback.
 
 #### Backtest request
 
