@@ -1,16 +1,34 @@
-# React + Vite
+# Quantora AI Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The React and Vite frontend for Quantora AI. It provides the NSE/US trading terminal, paper portfolio, authentication, and AI Lab.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+From this directory:
 
-## React Compiler
+```powershell
+npm install
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The development server defaults to `http://localhost:5173`. The backend, MongoDB, and AI service should also be running for authenticated trading and signal features.
 
-## Expanding the ESLint configuration
+Optional environment settings belong in `.env`:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```dotenv
+VITE_API_URL=http://localhost:4000/api/v1
+VITE_WS_URL=ws://localhost:4000
+VITE_AI_URL=http://127.0.0.1:8000
+VITE_GOOGLE_CLIENT_ID=
+```
+
+Google sign-in requires `VITE_GOOGLE_CLIENT_ID` to match the backend `GOOGLE_CLIENT_ID`.
+
+## Checks
+
+```powershell
+npm run lint
+npm run build
+```
+
+For full setup, backend and AI-service instructions, configuration, and the project disclaimer, see the [repository README](../README.md).

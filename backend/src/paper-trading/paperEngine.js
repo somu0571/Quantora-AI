@@ -14,6 +14,7 @@ function roundQty(value) {
 function normalizeOptionalPrice(value, fieldName) {
   if (value === undefined || value === null || value === '') return null;
   const parsed = Number(value);
+  if (Number.isNaN(parsed)) return null;
   if (!Number.isFinite(parsed) || parsed <= 0) {
     const err = new Error(`${fieldName} must be a positive number`);
     err.statusCode = 400;
@@ -78,6 +79,7 @@ async function executePaperOrder({
   userId,
   portfolioId,
   symbol,
+  market,
   side,
   type = 'MARKET',
   quantity,
@@ -90,6 +92,9 @@ async function executePaperOrder({
   const normalizedSide = String(side || '').toUpperCase().trim();
   const normalizedType = String(type || 'MARKET').toUpperCase().trim();
   const normalizedSymbol = String(symbol || '').toUpperCase().trim();
+  const requestedMarket = market == null || market === ''
+    ? null
+    : String(market).toUpperCase().trim();
   const qty = Number(quantity);
   const requestedStopLoss = normalizeOptionalPrice(stopLoss, 'stopLoss');
   const requestedTarget = normalizeOptionalPrice(target, 'target');
@@ -118,6 +123,12 @@ async function executePaperOrder({
     throw err;
   }
 
+  if (requestedMarket && !['IN', 'US'].includes(requestedMarket)) {
+    const err = new Error('Market must be IN or US');
+    err.statusCode = 400;
+    throw err;
+  }
+
   if (!normalizedSymbol || !Number.isFinite(qty) || qty <= 0) {
     const err = new Error('Valid symbol and positive quantity are required');
     err.statusCode = 400;
@@ -133,6 +144,11 @@ async function executePaperOrder({
 
   if (portfolio.mode !== 'PAPER') {
     const err = new Error('Portfolio is not in PAPER mode');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (requestedMarket && requestedMarket !== portfolio.market) {
+    const err = new Error(`Order market ${requestedMarket} does not match portfolio market ${portfolio.market}`);
     err.statusCode = 400;
     throw err;
   }
@@ -172,8 +188,18 @@ async function executePaperOrder({
           (Number(position.quantity) * Number(position.avgBuyPrice) + totalValue) / newQuantity
         )
       : executionPrice;
-    const effectiveStopLoss = requestedStopLoss ?? (position ? position.stopLoss : null);
-    const effectiveTarget = requestedTarget ?? (position ? position.target : null);
+    const bracketSpread = Math.min(
+      Math.max(newAveragePrice * 0.004, 0.01),
+      newAveragePrice * 0.5
+    );
+    const defaultStopLoss = Number((newAveragePrice - bracketSpread).toFixed(8));
+    const defaultTarget = Number((newAveragePrice + bracketSpread * 1.5).toFixed(8));
+    const effectiveStopLoss = requestedStopLoss
+      ?? position?.stopLoss
+      ?? defaultStopLoss;
+    const effectiveTarget = requestedTarget
+      ?? position?.target
+      ?? defaultTarget;
     const effectiveSetupTag = requestedSetupTag ?? position?.setupTag ?? 'Manual';
 
     if (position && position.setupTag && requestedSetupTag && position.setupTag !== requestedSetupTag) {
@@ -525,14 +551,31 @@ async function getUserPortfoliosWithPositions(userId) {
     if (!acc[key]) acc[key] = [];
 
     const pMarket = portfolioMarketMap.get(key) || 'US';
-    const quote = quoteMap.get(`${pMarket}:${pos.symbol}`) || { price: Number(pos.avgBuyPrice) || 0 };
-    const marketValue = roundMoney(Number(pos.quantity) * quote.price);
-    const costBasis = roundMoney(Number(pos.quantity) * Number(pos.avgBuyPrice));
-    const unrealizedPnl = roundMoney(marketValue - costBasis);
+    const quote = quoteMap.get(`${pMarket}:${pos.symbol}`);
+    const quotePrice = Number(quote?.price);
+    const livePriceAvailable = Boolean(
+      quote
+      && Number.isFinite(quotePrice)
+      && quotePrice > 0
+      && quote.source !== 'yahoo-fallback'
+    );
+    const averagePrice = Number(pos.avgPrice ?? pos.avgBuyPrice) || 0;
+    const storedPrice = Number(pos.ltp) > 0
+      ? Number(pos.ltp)
+      : Number(pos.currentPrice) > 0 ? Number(pos.currentPrice) : averagePrice;
+    const currentPrice = livePriceAvailable ? quotePrice : storedPrice;
+    const quantity = Number(pos.quantity) || 0;
+    const isShort = quantity < 0 || String(pos.side || '').toUpperCase() === 'SHORT';
+    const signedQuantity = isShort ? -Math.abs(quantity) : quantity;
+    const marketValue = roundMoney(signedQuantity * currentPrice);
+    const unrealizedPnl = roundMoney(isShort
+      ? (averagePrice - currentPrice) * Math.abs(quantity)
+      : (currentPrice - averagePrice) * quantity);
 
     acc[key].push({
       ...pos,
-      currentPrice: quote.price,
+      currentPrice,
+      livePriceAvailable,
       marketValue,
       unrealizedPnl,
     });

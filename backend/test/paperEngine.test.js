@@ -91,7 +91,11 @@ test('paper SELL accepts optional bracket and setup metadata while inheriting en
     market: 'IN',
     mode: 'PAPER',
   });
-  Portfolio.findOneAndUpdate = async () => ({ cashBalance: 1000 });
+  let cashAdjustment = 0;
+  Portfolio.findOneAndUpdate = async (_filter, update) => {
+    cashAdjustment = update.$inc.cashBalance;
+    return { cashBalance: 1000 };
+  };
   Position.findOne = async () => position;
   Position.findOneAndUpdate = async () => ({ ...position, quantity: 5 });
   Position.deleteOne = async () => ({ deletedCount: 0 });
@@ -111,6 +115,53 @@ test('paper SELL accepts optional bracket and setup metadata while inheriting en
   assert.equal(result.order.stopLoss, 80);
   assert.equal(result.order.target, 120);
   assert.equal(result.order.setupTag, 'AI Signal');
+  assert.equal(result.order.realizedPnl, 50);
+  assert.equal(result.order.status, 'FILLED');
+  assert.equal(cashAdjustment, 500);
+  assert.equal(result.position.quantity, 5);
+});
+
+test('manual paper BUY defaults blank brackets and tags to valid entry levels', async (t) => {
+  const methods = [
+    [Portfolio, 'findOne'],
+    [Portfolio, 'findOneAndUpdate'],
+    [Position, 'findOne'],
+    [Position, 'create'],
+    [Order, 'create'],
+  ];
+  const originals = methods.map(([model, method]) => model[method]);
+  t.after(() => methods.forEach(([model, method], index) => {
+    model[method] = originals[index];
+  }));
+  Portfolio.findOne = async () => ({
+    _id: 'portfolio-1',
+    userId: 'user-1',
+    market: 'IN',
+    currency: 'INR',
+    mode: 'PAPER',
+    cashBalance: 100000,
+  });
+  Portfolio.findOneAndUpdate = async () => ({ cashBalance: 99000 });
+  Position.findOne = async () => null;
+  Position.create = async (position) => position;
+  Order.create = async (order) => order;
+
+  const result = await executePaperOrder({
+    userId: 'user-1',
+    portfolioId: 'portfolio-1',
+    symbol: 'RELIANCE',
+    market: 'IN',
+    side: 'BUY',
+    quantity: 10,
+    stopLoss: Number.NaN,
+    target: 'NaN',
+    setupTag: '',
+  });
+
+  assert.ok(result.order.stopLoss > 0);
+  assert.ok(result.order.stopLoss < result.order.filledPrice);
+  assert.ok(result.order.target > result.order.filledPrice);
+  assert.equal(result.order.setupTag, 'Manual');
 });
 
 test('portfolio snapshots include realized, signed unrealized, and total PnL', async (t) => {
@@ -130,6 +181,7 @@ test('portfolio snapshots include realized, signed unrealized, and total PnL', a
   const positions = [
     { _id: 'long', portfolioId: 'in-portfolio', symbol: 'RELIANCE', quantity: 2, avgBuyPrice: 90 },
     { _id: 'short', portfolioId: 'us-portfolio', symbol: 'AAPL', quantity: -3, avgBuyPrice: 110 },
+    { _id: 'short-side', portfolioId: 'us-portfolio', symbol: 'NVDA', quantity: 3, side: 'SHORT', avgBuyPrice: 110 },
   ];
   Portfolio.find = () => ({ lean: async () => portfolios });
   Position.find = () => ({
@@ -143,9 +195,10 @@ test('portfolio snapshots include realized, signed unrealized, and total PnL', a
 
   assert.equal(inPortfolio.realizedPnl, 100);
   assert.equal(inPortfolio.unrealizedPnl, 20);
+  assert.equal(inPortfolio.positions[0].livePriceAvailable, true);
   assert.equal(inPortfolio.totalPnl, 120);
   assert.equal(inPortfolio.totalPnlPercent, 0.012);
   assert.equal(usPortfolio.realizedPnl, 0);
-  assert.equal(usPortfolio.unrealizedPnl, 30);
-  assert.equal(usPortfolio.totalPnl, 30);
+  assert.equal(usPortfolio.unrealizedPnl, 60);
+  assert.equal(usPortfolio.totalPnl, 60);
 });

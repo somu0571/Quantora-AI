@@ -1,6 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { CandlestickSeries, HistogramSeries, createChart } from 'lightweight-charts';
 
+function normalizeChartTime(timestamp) {
+  const numeric = Number(timestamp);
+  if (Number.isFinite(numeric)) {
+    return Math.floor(numeric > 1e12 ? numeric / 1000 : numeric);
+  }
+  const parsed = Date.parse(timestamp);
+  return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
+}
+
 export default function LivePriceChart({
   symbol, market, history = [], currencySymbol = '₹', aiSignal = null,
   avgEntry = null, tick = null, interval = '15m', loading = false,
@@ -25,16 +34,16 @@ export default function LivePriceChart({
     const chart = createChart(containerRef.current, {
       width: containerRef.current.clientWidth,
       height: containerRef.current.clientHeight,
-      layout: { background: { color: '#0f1115' }, textColor: '#8a8a8a', fontSize: 11 },
-      grid: { vertLines: { color: '#1c2028' }, horzLines: { color: '#1c2028' } },
+      layout: { background: { color: '#0f1115' }, textColor: '#8f99a8', fontSize: 11 },
+      grid: { vertLines: { color: '#262b36' }, horzLines: { color: '#262b36' } },
       crosshair: { mode: 0 },
-      rightPriceScale: { borderColor: '#2a2a2a' },
-      timeScale: { borderColor: '#2a2a2a', timeVisible: interval !== '1d', secondsVisible: false },
+      rightPriceScale: { borderColor: '#262b36' },
+      timeScale: { borderColor: '#262b36', timeVisible: interval !== '1d', secondsVisible: false },
       localization: { priceFormatter: (value) => `${currencySymbol}${Number(value).toFixed(2)}` },
     });
     const candles = chart.addSeries(CandlestickSeries, {
-      upColor: '#26a69a', downColor: '#ef5350', borderUpColor: '#26a69a',
-      borderDownColor: '#ef5350', wickUpColor: '#26a69a', wickDownColor: '#ef5350',
+      upColor: '#26a69a', downColor: '#df514c', borderUpColor: '#26a69a',
+      borderDownColor: '#df514c', wickUpColor: '#26a69a', wickDownColor: '#df514c',
       priceLineVisible: true,
     });
     const volume = chart.addSeries(HistogramSeries, {
@@ -69,20 +78,28 @@ export default function LivePriceChart({
 
   useEffect(() => {
     if (!candleRef.current) return;
-    const candleData = history.map((b) => ({
-      time: b.time,
-      open: Number(b.open ?? b.price),
-      high: Number(b.high ?? b.price),
-      low: Number(b.low ?? b.price),
-      close: Number(b.close ?? b.price),
-    })).sort((a, b) => a.time - b.time);
-    const volumeData = history.map((b) => ({
-      time: b.time,
-      value: Number(b.volume) || 0,
-      color: Number(b.close ?? b.price) >= Number(b.open ?? b.price)
-        ? 'rgba(38, 166, 154, 0.22)'
-        : 'rgba(239, 83, 80, 0.22)',
-    }));
+    const candleData = history.map((b) => {
+      const time = normalizeChartTime(b.time);
+      if (time === null) return null;
+      return {
+        time,
+        open: Number(b.open ?? b.price),
+        high: Number(b.high ?? b.price),
+        low: Number(b.low ?? b.price),
+        close: Number(b.close ?? b.price),
+      };
+    }).filter(Boolean).sort((a, b) => a.time - b.time);
+    const volumeData = history.map((b) => {
+      const time = normalizeChartTime(b.time);
+      if (time === null) return null;
+      return {
+        time,
+        value: Number(b.volume) || 0,
+        color: Number(b.close ?? b.price) >= Number(b.open ?? b.price)
+          ? 'rgba(38, 166, 154, 0.22)'
+          : 'rgba(223, 81, 76, 0.22)',
+      };
+    }).filter(Boolean);
     clearPriceLines();
     candleRef.current.setData(candleData);
     volumeRef.current?.setData(volumeData);
