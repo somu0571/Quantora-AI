@@ -11,10 +11,9 @@ const marketRoutes = require('./routes/market.routes');
 const paperTradingRoutes = require('./routes/paperTrading.routes');
 const { attachMarketWebSocket } = require('./ws/marketSocket');
 
-// Adjust this import if your simulated market service file has a different name/path
 let marketService = null;
 try {
-  marketService = require('./services/market.service');
+  marketService = require('./services/marketData.service');
 } catch {
   marketService = null;
 }

@@ -1,8 +1,7 @@
-import React from 'react';
 import {
   ResponsiveContainer,
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
@@ -10,86 +9,104 @@ import {
 } from 'recharts';
 
 const TOOLTIP_CONTENT_STYLE = {
-  backgroundColor: '#0b1220',
-  border: '1px solid rgba(148, 163, 184, 0.28)',
-  borderRadius: '8px',
-  boxShadow: '0 10px 25px rgba(0, 0, 0, 0.45)',
-  color: '#f1f5f9',
+  backgroundColor: '#1e1e1e',
+  border: '1px solid #2a2a2a',
+  borderRadius: '2px',
+  boxShadow: 'none',
+  color: '#e0e0e0',
   fontSize: '12px',
+  padding: '6px 10px',
   fontVariantNumeric: 'tabular-nums',
 };
 
 const TOOLTIP_LABEL_STYLE = {
-  color: '#94a3b8',
-  marginBottom: 4,
+  color: '#8a8a8a',
+  marginBottom: 2,
+  fontSize: '11px',
 };
 
 const TOOLTIP_ITEM_STYLE = {
-  color: '#38bdf8',
+  color: '#387ed1',
   fontWeight: 600,
+  padding: 0,
 };
 
-export default function LivePriceChart({ symbol, market, history = [], currencySymbol = '₹' }) {
+export default function LivePriceChart({
+  symbol,
+  market,
+  history = [],
+  currencySymbol = '₹',
+  loading = false,
+}) {
   if (!history.length) {
     return (
-      <section className="panel chart-panel">
-        <div className="chart-header">
-          <h3 className="chart-title">{symbol} ({market}) Live Chart</h3>
+      <div className="kite-chart-wrap kite-chart-empty">
+        <div className="kite-chart-meta">
+          <span className="kite-chart-label">
+            {symbol} ({market}) · 15m Intraday
+          </span>
+          <span className="kite-chart-bars tabular-nums">0 bars</span>
         </div>
-        <p className="empty-state">Waiting for incoming market ticks…</p>
-      </section>
+        <div className="kite-chart-placeholder">
+          {loading ? 'Loading Yahoo Finance price series…' : 'Waiting for market data…'}
+        </div>
+      </div>
     );
   }
 
-  const lastPrice = Number(history[history.length - 1].price);
-
   return (
-    <section className="panel chart-panel">
-      <div className="chart-header">
-        <h3 className="chart-title">{symbol} ({market}) Live Price Stream</h3>
-        <span className="chart-last-price tabular-nums">
-          Last: {currencySymbol}
-          {lastPrice.toFixed(2)}
+    <div className="kite-chart-wrap">
+      <div className="kite-chart-meta">
+        <span className="kite-chart-label">
+          {symbol} ({market}) · 15m Intraday &amp; Live Stream
         </span>
+        <span className="kite-chart-bars tabular-nums">{history.length} bars</span>
       </div>
-      <div className="chart-body">
+      <div className="kite-chart-body">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={history} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.12)" vertical={false} />
+          <AreaChart data={history} margin={{ top: 8, right: 12, bottom: 2, left: 4 }}>
+            <defs>
+              <linearGradient id="kitePriceFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#387ed1" stopOpacity={0.18} />
+                <stop offset="100%" stopColor="#387ed1" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid strokeDasharray="2 2" stroke="#262626" vertical={false} />
             <XAxis
               dataKey="time"
-              tick={{ fontSize: 11, fill: '#94a3b8' }}
-              axisLine={{ stroke: 'rgba(148, 163, 184, 0.18)' }}
+              tick={{ fontSize: 11, fill: '#8a8a8a' }}
+              axisLine={{ stroke: '#2a2a2a' }}
               tickLine={false}
-              minTickGap={24}
+              minTickGap={28}
             />
             <YAxis
               domain={['auto', 'auto']}
-              tick={{ fontSize: 11, fill: '#94a3b8' }}
+              tick={{ fontSize: 11, fill: '#8a8a8a' }}
               axisLine={false}
               tickLine={false}
-              width={78}
+              width={74}
               tickFormatter={(val) => `${currencySymbol}${Number(val).toFixed(2)}`}
             />
             <Tooltip
               contentStyle={TOOLTIP_CONTENT_STYLE}
               labelStyle={TOOLTIP_LABEL_STYLE}
               itemStyle={TOOLTIP_ITEM_STYLE}
-              cursor={{ stroke: 'rgba(56, 189, 248, 0.35)', strokeWidth: 1, strokeDasharray: '3 3' }}
-              formatter={(val) => [`${currencySymbol}${Number(val).toFixed(2)}`, 'Price']}
+              cursor={{ stroke: '#387ed1', strokeWidth: 1, strokeDasharray: '2 2' }}
+              formatter={(val) => [`${currencySymbol}${Number(val).toFixed(2)}`, 'LTP']}
             />
-            <Line
+            <Area
               type="monotone"
               dataKey="price"
-              stroke="#38bdf8"
-              strokeWidth={2}
+              stroke="#387ed1"
+              strokeWidth={1.75}
+              fill="url(#kitePriceFill)"
               dot={false}
-              activeDot={{ r: 4, fill: '#38bdf8', stroke: '#0f172a', strokeWidth: 2 }}
+              activeDot={{ r: 3.5, fill: '#387ed1', stroke: '#121212', strokeWidth: 1.5 }}
               isAnimationActive={false}
             />
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
       </div>
-    </section>
+    </div>
   );
 }

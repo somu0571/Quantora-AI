@@ -1,33 +1,23 @@
 :root {
-  --bg-canvas: #090d16;
-  --bg-panel: #0f172a;
-  --bg-panel-elevated: #131c31;
-  --bg-input: #0b1220;
-  --bg-hover: rgba(56, 189, 248, 0.06);
+  --kite-canvas: #121212;
+  --kite-surface: #181818;
+  --kite-elevated: #1e1e1e;
+  --kite-hover: #202020;
+  --kite-input: #141414;
 
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.28);
-  --border-focus: #38bdf8;
+  --kite-border: #2a2a2a;
+  --kite-row-border: #242424;
 
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --kite-blue: #387ed1;
+  --kite-blue-hover: #2f6db8;
+  --kite-red: #df514c;
+  --kite-red-hover: #c9423d;
+  --kite-orange: #ff5722;
+  --kite-green: #4caf50;
+  --kite-amber: #f59e0b;
 
-  --accent-cyan: #38bdf8;
-  --accent-teal: #14b8a6;
-  --accent-indigo: #6366f1;
-
-  --profit: #22c55e;
-  --profit-bg: rgba(34, 197, 94, 0.12);
-  --loss: #ef4444;
-  --loss-bg: rgba(239, 68, 68, 0.12);
-  --warn: #f59e0b;
-  --warn-bg: rgba(245, 158, 11, 0.12);
-
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --kite-text: #e0e0e0;
+  --kite-muted: #8a8a8a;
 
   color-scheme: dark;
 }
@@ -42,9 +32,11 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--kite-canvas);
+  color: var(--kite-text);
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -54,12 +46,12 @@ main {
   max-width: none;
   margin: 0;
   border-inline: none;
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--kite-canvas);
+  color: var(--kite-text);
   min-height: 100svh;
 }
 
-/* Tabular numerals for prices, P&L, cash, and quantities */
+/* Tabular numerals across all numeric surfaces */
 .tabular-nums,
 .quantora-terminal table td,
 .quantora-terminal table th,
@@ -67,469 +59,1205 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
-/* Terminal Container */
+/* Root Terminal Container */
 .quantora-terminal {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 24px;
+  width: 100%;
   min-height: 100vh;
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--kite-canvas);
+  color: var(--kite-text);
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 13px;
   color-scheme: dark;
+  display: flex;
+  flex-direction: column;
 }
 
-/* Explicit Headings inside Terminal to prevent starter index.css overrides */
+/* Explicit element resets inside .quantora-terminal so starter index.css never bleeds */
 .quantora-terminal h1,
 .quantora-terminal h2,
 .quantora-terminal h3,
 .quantora-terminal .terminal-title {
-  font-family: inherit;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.quantora-terminal h1,
-.quantora-terminal .terminal-title {
   margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  color: var(--text-primary);
+  font-family: inherit;
+  color: var(--kite-text);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .quantora-terminal h2 {
-  margin: 0 0 18px;
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-  color: var(--text-primary);
+  font-size: 16px;
 }
 
 .quantora-terminal h3 {
-  margin: 0 0 14px;
-  font-size: 1rem;
+  font-size: 13px;
+}
+
+.quantora-terminal p {
+  margin: 0;
+}
+
+.quantora-terminal button {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--kite-text);
+  background-color: var(--kite-elevated);
+  border: 1px solid var(--kite-border);
+  border-radius: 2px;
+  padding: 5px 10px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.quantora-terminal button:hover:not(:disabled) {
+  background-color: #262626;
+  border-color: #3a3a3a;
+}
+
+.quantora-terminal button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.quantora-terminal button:focus-visible {
+  outline: 1px solid var(--kite-blue);
+  outline-offset: 1px;
+}
+
+.quantora-terminal button.is-active {
+  background-color: rgba(56, 126, 209, 0.16);
+  border-color: var(--kite-blue);
+  color: #ffffff;
+}
+
+.quantora-terminal button.btn-primary {
+  background-color: var(--kite-blue);
+  border-color: var(--kite-blue);
+  color: #ffffff;
   font-weight: 600;
+}
+
+.quantora-terminal button.btn-primary:hover:not(:disabled) {
+  background-color: var(--kite-blue-hover);
+  border-color: var(--kite-blue-hover);
+}
+
+.quantora-terminal input,
+.quantora-terminal select,
+.quantora-terminal textarea {
+  font-family: inherit;
+  font-size: 13px;
   line-height: 1.35;
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
+  color: var(--kite-text);
+  background-color: var(--kite-input);
+  border: 1px solid var(--kite-border);
+  border-radius: 2px;
+  padding: 6px 9px;
+  outline: none;
+  color-scheme: dark;
 }
 
-/* Top Header */
-.quantora-terminal .terminal-header {
+.quantora-terminal input::placeholder {
+  color: var(--kite-muted);
+}
+
+.quantora-terminal input:focus,
+.quantora-terminal select:focus {
+  border-color: var(--kite-blue);
+}
+
+.quantora-terminal select option {
+  background-color: var(--kite-elevated);
+  color: var(--kite-text);
+}
+
+/* Top Navbar (48px) */
+.quantora-terminal .kite-navbar {
+  height: 48px;
+  width: 100%;
+  background-color: var(--kite-surface);
+  border-bottom: 1px solid var(--kite-border);
+  padding: 0 14px;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  padding: 18px 22px;
-  margin-bottom: 20px;
-  background: linear-gradient(180deg, rgba(19, 28, 49, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
 }
 
-.quantora-terminal .terminal-subtitle {
+.quantora-terminal .kite-nav-left,
+.quantora-terminal .kite-nav-right {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.quantora-terminal .kite-ticker-pill {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 6px;
-  font-size: 0.85rem;
-  color: var(--text-secondary);
+  padding-right: 12px;
+  border-right: 1px solid var(--kite-border);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
-.quantora-terminal .feed-badge {
+.quantora-terminal .kite-ticker-sym {
+  font-weight: 600;
+  color: var(--kite-text);
+}
+
+.quantora-terminal .kite-ticker-ltp {
+  font-weight: 600;
+}
+
+.quantora-terminal .kite-seg-toggle {
+  display: inline-flex;
+  border: 1px solid var(--kite-border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.quantora-terminal .kite-seg-toggle button {
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--kite-muted);
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.quantora-terminal .kite-seg-toggle button + button {
+  border-left: 1px solid var(--kite-border);
+}
+
+.quantora-terminal .kite-seg-toggle button.is-active {
+  background-color: var(--kite-elevated);
+  color: var(--kite-orange);
+}
+
+.quantora-terminal .kite-brand {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 0.72rem;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--kite-text);
+}
+
+.quantora-terminal .kite-brand-mark {
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 12px solid var(--kite-orange);
+  display: inline-block;
+}
+
+.quantora-terminal .kite-user-chip {
+  font-size: 12px;
+  color: var(--kite-muted);
+  white-space: nowrap;
+}
+
+/* Feed Badge */
+.quantora-terminal .feed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  line-height: 1.4;
+  border: 1px solid var(--kite-border);
 }
 
 .quantora-terminal .feed-badge--live {
-  color: var(--profit);
-  background: var(--profit-bg);
-  border: 1px solid rgba(34, 197, 94, 0.35);
+  color: var(--kite-green);
+  background-color: rgba(76, 175, 80, 0.1);
+  border-color: rgba(76, 175, 80, 0.35);
 }
 
 .quantora-terminal .feed-badge--live::before {
   content: '';
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--profit);
-  box-shadow: 0 0 8px var(--profit);
+  background-color: var(--kite-green);
 }
 
 .quantora-terminal .feed-badge--connecting,
 .quantora-terminal .feed-badge--disconnected {
-  color: var(--warn);
-  background: var(--warn-bg);
-  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: var(--kite-amber);
+  background-color: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.35);
 }
 
 .quantora-terminal .feed-badge--connecting::before,
 .quantora-terminal .feed-badge--disconnected::before {
   content: '';
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--warn);
+  background-color: var(--kite-amber);
 }
 
-.quantora-terminal .header-actions {
+/* Split-Pane Workstation Shell */
+.quantora-terminal .kite-shell {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1;
+  min-height: calc(100vh - 48px);
+  width: 100%;
+}
+
+/* Left Pinned Marketwatch Sidebar (340px) */
+.quantora-terminal .kite-sidebar {
+  width: 340px;
+  flex-shrink: 0;
+  background-color: var(--kite-surface);
+  border-right: 1px solid var(--kite-border);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.quantora-terminal .kite-search-box {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--kite-border);
+  position: relative;
+}
+
+.quantora-terminal .kite-search-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quantora-terminal .kite-search-input-wrap input {
+  width: 100%;
+  font-size: 12px;
+  padding: 6px 8px;
+  background-color: var(--kite-canvas);
+  border: 1px solid var(--kite-border);
+}
+
+.quantora-terminal .kite-search-clear {
+  padding: 5px 8px;
+  font-size: 11px;
+  color: var(--kite-muted);
+}
+
+.quantora-terminal .kite-search-dropdown {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 42px;
+  z-index: 30;
+  background-color: var(--kite-elevated);
+  border: 1px solid var(--kite-border);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.quantora-terminal .kite-search-empty {
+  padding: 10px;
+  font-size: 12px;
+  color: var(--kite-muted);
+}
+
+.quantora-terminal .kite-search-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--kite-row-border);
+  cursor: pointer;
+}
+
+.quantora-terminal .kite-search-item:last-child {
+  border-bottom: none;
+}
+
+.quantora-terminal .kite-search-item:hover {
+  background-color: var(--kite-hover);
+}
+
+.quantora-terminal .kite-search-item-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.quantora-terminal .kite-search-item-sym {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--kite-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quantora-terminal .kite-search-item-name {
+  font-size: 11px;
+  color: var(--kite-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quantora-terminal .kite-watchlist-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--kite-row-border);
+  font-size: 11px;
+  color: var(--kite-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.quantora-terminal .kite-watchlist {
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* Dense Watchlist Row (38px) */
+.quantora-terminal .mw-row {
+  height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--kite-row-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  position: relative;
+  transition: background-color 0.1s ease;
+}
+
+.quantora-terminal .mw-row:hover {
+  background-color: var(--kite-hover);
+}
+
+.quantora-terminal .mw-row.is-selected {
+  background-color: rgba(56, 126, 209, 0.08);
+  border-left: 2px solid var(--kite-blue);
+  padding-left: 10px;
+}
+
+.quantora-terminal .mw-row-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.quantora-terminal .mw-symbol {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--kite-text);
+  white-space: nowrap;
+}
+
+.quantora-terminal .mw-exchange {
+  font-size: 10px;
+  color: var(--kite-muted);
+  text-transform: uppercase;
+}
+
+.quantora-terminal .mw-row-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  flex-shrink: 0;
+}
+
+.quantora-terminal .mw-change {
+  font-size: 11.5px;
+  color: var(--kite-muted);
+}
+
+.quantora-terminal .mw-ltp {
+  font-weight: 600;
+  min-width: 68px;
+  text-align: right;
+}
+
+/* Kite Hover Quick-Actions */
+.quantora-terminal .mw-actions {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background-color: var(--kite-hover);
+  padding-left: 8px;
+}
+
+.quantora-terminal .mw-row:hover .mw-actions,
+.quantora-terminal .mw-row:focus-within .mw-actions {
+  display: flex;
+}
+
+.quantora-terminal .mw-row:hover .mw-row-right,
+.quantora-terminal .mw-row:focus-within .mw-row-right {
+  opacity: 0;
+}
+
+.quantora-terminal .mw-btn {
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 2px;
+  border: 1px solid var(--kite-border);
+  background-color: var(--kite-elevated);
+  color: var(--kite-text);
+}
+
+.quantora-terminal .mw-btn-buy {
+  background-color: var(--kite-blue);
+  border-color: var(--kite-blue);
+  color: #ffffff;
+}
+
+.quantora-terminal .mw-btn-buy:hover:not(:disabled) {
+  background-color: var(--kite-blue-hover);
+  border-color: var(--kite-blue-hover);
+}
+
+.quantora-terminal .mw-btn-sell {
+  background-color: var(--kite-red);
+  border-color: var(--kite-red);
+  color: #ffffff;
+}
+
+.quantora-terminal .mw-btn-sell:hover:not(:disabled) {
+  background-color: var(--kite-red-hover);
+  border-color: var(--kite-red-hover);
+}
+
+.quantora-terminal .mw-btn-ai {
+  color: var(--kite-orange);
+  border-color: rgba(255, 87, 34, 0.4);
+}
+
+/* Right Main Workspace */
+.quantora-terminal .kite-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--kite-canvas);
+}
+
+/* Compact Margin & Equity Strip */
+.quantora-terminal .kite-margin-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--kite-border);
+  background-color: var(--kite-surface);
+}
+
+.quantora-terminal .kite-margin-cell {
+  padding: 8px 14px;
+  border-right: 1px solid var(--kite-border);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 8px;
 }
 
-/* Buttons */
-.quantora-terminal button {
-  font-family: inherit;
-  font-size: 0.85rem;
+.quantora-terminal .kite-margin-cell:last-child {
+  border-right: none;
+}
+
+.quantora-terminal .kite-margin-label {
+  font-size: 11px;
+  color: var(--kite-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.quantora-terminal .kite-margin-val {
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.25;
-  color: var(--text-primary);
-  background-color: var(--bg-panel-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 8px 14px;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.08s ease, filter 0.15s ease;
+  color: var(--kite-text);
 }
 
-.quantora-terminal button:hover:not(:disabled) {
-  background-color: rgba(30, 41, 59, 0.95);
-  border-color: var(--border-strong);
-}
-
-.quantora-terminal button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.quantora-terminal button:focus-visible {
-  outline: 2px solid var(--accent-cyan);
-  outline-offset: 2px;
-}
-
-.quantora-terminal button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.quantora-terminal button.is-active {
-  background-color: rgba(56, 189, 248, 0.16);
-  border-color: var(--accent-cyan);
-  color: #e0f2fe;
-}
-
-.quantora-terminal button.btn-primary {
-  background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  color: #ffffff;
-  padding: 11px 16px;
-}
-
-.quantora-terminal button.btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%);
-  border-color: var(--accent-cyan);
-  filter: brightness(1.08);
-}
-
-/* Status & Error Banners */
+/* Status / Error Banners */
 .quantora-terminal .banner {
-  padding: 12px 16px;
-  margin-bottom: 16px;
-  border-radius: var(--radius-md);
-  font-size: 0.9rem;
+  padding: 7px 14px;
+  font-size: 12px;
   font-weight: 500;
+  border-bottom: 1px solid var(--kite-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .quantora-terminal .banner--success {
-  background-color: var(--profit-bg);
-  color: #86efac;
-  border: 1px solid rgba(34, 197, 94, 0.35);
+  background-color: rgba(76, 175, 80, 0.12);
+  color: #81c784;
+  border-color: rgba(76, 175, 80, 0.35);
 }
 
 .quantora-terminal .banner--error {
-  background-color: var(--loss-bg);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.35);
+  background-color: rgba(223, 81, 76, 0.12);
+  color: #ef9a9a;
+  border-color: rgba(223, 81, 76, 0.35);
 }
 
-/* KPI Summary Strip */
-.quantora-terminal .kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
+.quantora-terminal .banner-dismiss {
+  padding: 1px 6px;
+  font-size: 11px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: inherit;
 }
 
-.quantora-terminal .kpi-card {
-  background-color: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 16px 18px;
-  box-shadow: var(--shadow-card);
+/* Primary Chart + Inline Technical Study Bar */
+.quantora-terminal .kite-chart-section {
+  border-bottom: 1px solid var(--kite-border);
+  background-color: var(--kite-canvas);
 }
 
-.quantora-terminal .kpi-card small {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-  margin-bottom: 6px;
-}
-
-.quantora-terminal .kpi-value {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.quantora-terminal .kpi-meta {
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-/* Main Workspace Layout */
-.quantora-terminal .workspace-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(320px, 0.9fr);
-  gap: 20px;
-  align-items: start;
-}
-
-.quantora-terminal .workspace-main {
+.quantora-terminal .kite-stock-header {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--kite-row-border);
   display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-/* Cards & Panels */
-.quantora-terminal .panel {
-  background-color: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 18px;
-  box-shadow: var(--shadow-card);
-}
-
-.quantora-terminal .ticket-panel {
-  position: sticky;
-  top: 20px;
-}
-
-.quantora-terminal .empty-state {
-  margin: 0;
-  font-size: 0.88rem;
-  color: var(--text-secondary);
-}
-
-/* Live Price Chart Panel */
-.quantora-terminal .chart-panel {
-  display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
 }
 
-.quantora-terminal .chart-header {
+.quantora-terminal .kite-stock-identity {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
 }
 
-.quantora-terminal .chart-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--text-primary);
+.quantora-terminal .kite-stock-symbol {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--kite-text);
 }
 
-.quantora-terminal .chart-last-price {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--accent-cyan);
-  font-variant-numeric: tabular-nums;
+.quantora-terminal .kite-stock-name {
+  font-size: 12px;
+  color: var(--kite-muted);
 }
 
-.quantora-terminal .chart-body {
+.quantora-terminal .kite-exch-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border: 1px solid var(--kite-border);
+  border-radius: 2px;
+  color: var(--kite-muted);
+  text-transform: uppercase;
+}
+
+.quantora-terminal .kite-stock-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-size: 12.5px;
+}
+
+.quantora-terminal .kite-stock-ltp {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.quantora-terminal .kite-day-hl {
+  font-size: 11.5px;
+  color: var(--kite-muted);
+}
+
+/* Inline AI Technical Study Bar */
+.quantora-terminal .kite-study-bar {
+  padding: 6px 14px;
+  background-color: var(--kite-surface);
+  border-bottom: 1px solid var(--kite-row-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.quantora-terminal .kite-study-left,
+.quantora-terminal .kite-study-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.quantora-terminal .kite-study-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--kite-muted);
+}
+
+.quantora-terminal .kite-signal-badge {
+  padding: 1px 7px;
+  border-radius: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.quantora-terminal .kite-signal-badge--BUY {
+  background-color: rgba(76, 175, 80, 0.16);
+  color: var(--kite-green);
+  border: 1px solid rgba(76, 175, 80, 0.4);
+}
+
+.quantora-terminal .kite-signal-badge--SELL {
+  background-color: rgba(223, 81, 76, 0.16);
+  color: var(--kite-red);
+  border: 1px solid rgba(223, 81, 76, 0.4);
+}
+
+.quantora-terminal .kite-signal-badge--HOLD {
+  background-color: rgba(245, 158, 11, 0.14);
+  color: var(--kite-amber);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.quantora-terminal .kite-study-metric {
+  color: var(--kite-muted);
+  font-size: 11.5px;
+}
+
+.quantora-terminal .kite-study-metric strong {
+  color: var(--kite-text);
+  font-weight: 600;
+}
+
+.quantora-terminal .kite-study-rationale {
+  font-size: 11.5px;
+  color: var(--kite-muted);
+  max-width: 420px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Chart Area */
+.quantora-terminal .kite-chart-wrap {
+  padding: 8px 14px 10px;
+}
+
+.quantora-terminal .kite-chart-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 11px;
+  color: var(--kite-muted);
+}
+
+.quantora-terminal .kite-chart-body {
   width: 100%;
-  height: 230px;
+  height: 220px;
 }
 
-/* Tables */
+.quantora-terminal .kite-chart-placeholder {
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--kite-muted);
+  font-size: 12px;
+  border: 1px dashed var(--kite-border);
+}
+
+/* Bottom Workspace Grid: Tabbed Panel + Docked Order Window */
+.quantora-terminal .kite-bottom-grid {
+  display: flex;
+  flex: 1;
+  min-height: 320px;
+}
+
+.quantora-terminal .kite-tabs-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--kite-border);
+}
+
+.quantora-terminal .kite-tabs-bar {
+  display: flex;
+  align-items: center;
+  background-color: var(--kite-surface);
+  border-bottom: 1px solid var(--kite-border);
+  padding: 0 12px;
+  gap: 4px;
+}
+
+.quantora-terminal .kite-tab-btn {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--kite-muted);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.quantora-terminal .kite-tab-btn:hover:not(:disabled) {
+  background: transparent;
+  color: var(--kite-text);
+  border-color: transparent;
+}
+
+.quantora-terminal .kite-tab-btn.is-active {
+  background: transparent;
+  color: var(--kite-orange);
+  border-bottom-color: var(--kite-orange);
+  font-weight: 600;
+}
+
+.quantora-terminal .kite-tab-content {
+  flex: 1;
+  overflow: auto;
+  padding: 0;
+}
+
+.quantora-terminal .kite-empty-pane {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--kite-muted);
+  font-size: 12.5px;
+}
+
+/* Dense Brokerage Tables */
 .quantora-terminal .table-wrap {
+  width: 100%;
   overflow-x: auto;
 }
 
 .quantora-terminal table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.88rem;
-  color: var(--text-primary);
+  font-size: 12.5px;
 }
 
 .quantora-terminal thead th {
   text-align: left;
-  font-size: 0.74rem;
+  padding: 8px 12px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border-strong);
+  letter-spacing: 0.04em;
+  color: var(--kite-muted);
+  background-color: var(--kite-surface);
+  border-bottom: 1px solid var(--kite-border);
   white-space: nowrap;
 }
 
 .quantora-terminal tbody td {
-  padding: 10px;
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-}
-
-.quantora-terminal tbody tr:last-child td {
-  border-bottom: none;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--kite-row-border);
+  color: var(--kite-text);
+  white-space: nowrap;
 }
 
 .quantora-terminal tbody tr:hover {
-  background-color: var(--bg-hover);
+  background-color: var(--kite-hover);
 }
 
 .quantora-terminal .pnl-positive {
-  color: var(--profit);
-  font-weight: 600;
+  color: var(--kite-green);
 }
 
 .quantora-terminal .pnl-negative {
-  color: var(--loss);
-  font-weight: 600;
+  color: var(--kite-red);
 }
 
-/* Form Controls (scoped to .quantora-terminal so starter styles never leak) */
-.quantora-terminal input,
-.quantora-terminal select,
-.quantora-terminal textarea {
-  width: 100%;
-  padding: 9px 11px;
-  font-family: inherit;
-  font-size: 0.9rem;
-  line-height: 1.4;
-  color: var(--text-primary);
-  background-color: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  outline: none;
-  color-scheme: dark;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+.quantora-terminal .kite-side-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
 }
 
-.quantora-terminal input::placeholder,
-.quantora-terminal textarea::placeholder {
-  color: var(--text-muted);
+.quantora-terminal .kite-side-tag--BUY {
+  color: var(--kite-blue);
+  background-color: rgba(56, 126, 209, 0.14);
 }
 
-.quantora-terminal select option {
-  background-color: var(--bg-panel);
-  color: var(--text-primary);
+.quantora-terminal .kite-side-tag--SELL {
+  color: var(--kite-red);
+  background-color: rgba(223, 81, 76, 0.14);
 }
 
-.quantora-terminal input:focus,
-.quantora-terminal select:focus,
-.quantora-terminal textarea:focus {
-  border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+.quantora-terminal .kite-status-tag {
+  font-size: 11px;
+  color: var(--kite-muted);
+  text-transform: uppercase;
 }
 
-/* Order Ticket Form */
-.quantora-terminal .order-form {
+/* Fundamentals Grid */
+.quantora-terminal .kite-fundamentals {
+  padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
+.quantora-terminal .kite-fund-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--kite-row-border);
+}
+
+.quantora-terminal .kite-fund-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--kite-muted);
+}
+
+.quantora-terminal .kite-fund-tags a {
+  color: var(--kite-blue);
+  text-decoration: none;
+}
+
+.quantora-terminal .kite-fund-tags a:hover {
+  text-decoration: underline;
+}
+
+.quantora-terminal .kite-fund-sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.quantora-terminal .kite-fund-group {
+  border: 1px solid var(--kite-border);
+  background-color: var(--kite-surface);
+}
+
+.quantora-terminal .kite-fund-group-title {
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--kite-muted);
+  border-bottom: 1px solid var(--kite-border);
+}
+
+.quantora-terminal .kite-fund-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--kite-row-border);
+  font-size: 12px;
+}
+
+.quantora-terminal .kite-fund-kv:last-child {
+  border-bottom: none;
+}
+
+.quantora-terminal .kite-fund-k {
+  color: var(--kite-muted);
+}
+
+.quantora-terminal .kite-fund-v {
+  color: var(--kite-text);
+  font-weight: 500;
+  text-align: right;
+}
+
+.quantora-terminal .kite-fund-summary {
+  padding: 10px 12px;
+  border: 1px solid var(--kite-border);
+  background-color: var(--kite-surface);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--kite-muted);
+}
+
+/* Right Docked Kite Order Window */
+.quantora-terminal .kite-order-window {
+  width: 330px;
+  flex-shrink: 0;
+  background-color: var(--kite-elevated);
+  display: flex;
+  flex-direction: column;
+}
+
+.quantora-terminal .kite-order-header {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #ffffff;
+}
+
+.quantora-terminal .kite-order-header--BUY {
+  background-color: var(--kite-blue);
+}
+
+.quantora-terminal .kite-order-header--SELL {
+  background-color: var(--kite-red);
+}
+
+.quantora-terminal .kite-order-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quantora-terminal .kite-order-title strong {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.quantora-terminal .kite-order-title span {
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.quantora-terminal .kite-side-switch {
+  display: inline-flex;
+  background-color: rgba(0, 0, 0, 0.22);
+  border-radius: 2px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.quantora-terminal .kite-side-switch button {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 2px;
+}
+
+.quantora-terminal .kite-side-switch button.is-active {
+  background-color: #ffffff;
+  color: #121212;
+}
+
+.quantora-terminal .order-form {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.quantora-terminal .kite-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
 .quantora-terminal .order-form label {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--text-secondary);
+  gap: 4px;
+  font-size: 11px;
+  color: var(--kite-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
-.quantora-terminal .indicative-price {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
+.quantora-terminal .order-form input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.quantora-terminal .kite-type-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.quantora-terminal .kite-type-pills button {
+  padding: 5px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: var(--kite-input);
+  color: var(--kite-muted);
+}
+
+.quantora-terminal .kite-type-pills button.is-active {
+  background-color: rgba(255, 87, 34, 0.12);
+  border-color: var(--kite-orange);
+  color: var(--kite-orange);
+}
+
+.quantora-terminal .kite-order-estimate {
+  margin-top: auto;
   padding: 8px 10px;
-  background-color: var(--bg-input);
-  border: 1px dashed var(--border-subtle);
-  border-radius: var(--radius-sm);
-  font-variant-numeric: tabular-nums;
+  background-color: var(--kite-surface);
+  border: 1px solid var(--kite-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
 }
 
-.quantora-terminal .indicative-price strong {
-  color: var(--text-primary);
+.quantora-terminal .kite-est-line {
+  display: flex;
+  justify-content: space-between;
+  color: var(--kite-muted);
 }
 
-/* Auth Card */
+.quantora-terminal .kite-est-line strong {
+  color: var(--kite-text);
+}
+
+.quantora-terminal .kite-submit-btn {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  border: none;
+  border-radius: 2px;
+}
+
+.quantora-terminal .kite-submit-btn--BUY {
+  background-color: var(--kite-blue);
+}
+
+.quantora-terminal .kite-submit-btn--BUY:hover:not(:disabled) {
+  background-color: var(--kite-blue-hover);
+}
+
+.quantora-terminal .kite-submit-btn--SELL {
+  background-color: var(--kite-red);
+}
+
+.quantora-terminal .kite-submit-btn--SELL:hover:not(:disabled) {
+  background-color: var(--kite-red-hover);
+}
+
+/* Auth Card (Flat Kite Login) */
 .quantora-terminal .auth-card {
-  max-width: 420px;
-  margin: 64px auto;
-  padding: 28px;
-  background-color: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  width: 100%;
+  max-width: 380px;
+  margin: 80px auto;
+  padding: 24px;
+  background-color: var(--kite-surface);
+  border: 1px solid var(--kite-border);
+  border-radius: 3px;
+}
+
+.quantora-terminal .auth-card h2 {
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .quantora-terminal .auth-tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 18px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--kite-border);
+}
+
+.quantora-terminal .auth-tabs button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--kite-muted);
+  padding: 8px;
+  border-radius: 0;
+}
+
+.quantora-terminal .auth-tabs button.is-active {
+  background: transparent;
+  color: var(--kite-orange);
+  border-bottom-color: var(--kite-orange);
 }
 
 .quantora-terminal .auth-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-
-.quantora-terminal .auth-form .banner {
-  margin-bottom: 0;
+  gap: 10px;
 }
 
 /* Responsive Breakpoints */
-@media (max-width: 1024px) {
-  .quantora-terminal .workspace-grid {
+@media (max-width: 1160px) {
+  .quantora-terminal .kite-fund-sections {
     grid-template-columns: 1fr;
   }
 
-  .quantora-terminal .ticket-panel {
-    position: static;
+  .quantora-terminal .kite-bottom-grid {
+    flex-direction: column;
+  }
+
+  .quantora-terminal .kite-tabs-panel {
+    border-right: none;
+    border-bottom: 1px solid var(--kite-border);
+  }
+
+  .quantora-terminal .kite-order-window {
+    width: 100%;
   }
 }
 
-@media (max-width: 680px) {
-  .quantora-terminal {
-    padding: 14px;
+@media (max-width: 900px) {
+  .quantora-terminal .kite-shell {
+    flex-direction: column;
   }
 
-  .quantora-terminal .kpi-grid {
-    grid-template-columns: 1fr;
+  .quantora-terminal .kite-sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--kite-border);
+    max-height: 280px;
+  }
+
+  .quantora-terminal .kite-margin-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .quantora-terminal .kite-margin-cell:nth-child(2) {
+    border-right: none;
+  }
+
+  .quantora-terminal .kite-margin-cell:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--kite-border);
   }
 }

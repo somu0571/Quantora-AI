@@ -1,7 +1,7 @@
 const Portfolio = require('../models/Portfolio');
 const Position = require('../models/Position');
 const Order = require('../models/Order');
-const { getQuote } = require('../services/market.service');
+const { getRealQuote } = require('../services/marketData.service');
 
 function roundMoney(value) {
   return Number(Number(value).toFixed(4));
@@ -48,7 +48,7 @@ async function executePaperOrder({ userId, portfolioId, symbol, side, type = 'MA
     throw err;
   }
 
-  const quote = getQuote(normalizedSymbol, portfolio.market);
+  const quote = await getRealQuote(normalizedSymbol, portfolio.market);
   const executionPrice =
     normalizedType === 'MARKET'
       ? quote.price
@@ -165,11 +165,39 @@ async function getUserPortfoliosWithPositions(userId) {
   const portfolioIds = portfolios.map((p) => p._id);
   const positions = await Position.find({ portfolioId: { $in: portfolioIds } }).lean();
 
+  const portfolioMarketMap = new Map(
+    portfolios.map((p) => [String(p._id), p.market])
+  );
+
+  const uniqueQuoteKeys = [];
+  const seenKeys = new Set();
+  for (const pos of positions) {
+    const pMarket = portfolioMarketMap.get(String(pos.portfolioId)) || 'US';
+    const key = `${pMarket}:${pos.symbol}`;
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      uniqueQuoteKeys.push({ key, symbol: pos.symbol, market: pMarket });
+    }
+  }
+
+  const quoteMap = new Map();
+  await Promise.all(
+    uniqueQuoteKeys.map(async ({ key, symbol, market }) => {
+      try {
+        const q = await getRealQuote(symbol, market);
+        quoteMap.set(key, q);
+      } catch {
+        // Skip failed quote lookup; fallback below handles missing entry
+      }
+    })
+  );
+
   const positionsByPortfolio = positions.reduce((acc, pos) => {
     const key = String(pos.portfolioId);
     if (!acc[key]) acc[key] = [];
 
-    const quote = getQuote(pos.symbol);
+    const pMarket = portfolioMarketMap.get(key) || 'US';
+    const quote = quoteMap.get(`${pMarket}:${pos.symbol}`) || { price: Number(pos.avgBuyPrice) || 0 };
     const marketValue = roundMoney(Number(pos.quantity) * quote.price);
     const costBasis = roundMoney(Number(pos.quantity) * Number(pos.avgBuyPrice));
     const unrealizedPnl = roundMoney(marketValue - costBasis);
