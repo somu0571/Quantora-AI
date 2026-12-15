@@ -6,6 +6,11 @@ const positionSchema = new mongoose.Schema(
     symbol: { type: String, required: true, uppercase: true, trim: true },
     quantity: { type: Number, required: true, default: 0 },
     avgBuyPrice: { type: Number, required: true, default: 0 },
+    stopLoss: { type: Number, default: null },
+    target: { type: Number, default: null },
+    setupTag: { type: String, trim: true, maxlength: 100, default: 'Manual' },
+    exitInProgress: { type: Boolean, default: false },
+    exitLockAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

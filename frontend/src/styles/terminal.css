@@ -22,6 +22,96 @@
   color-scheme: dark;
 }
 
+/* Landing and routed workstation surfaces */
+.landing-page { min-height:100vh; background:#0f1115; }
+.landing-nav { height:64px; display:flex; align-items:center; gap:24px; padding:0 32px; border-bottom:1px solid #2a2a2a; background:#181818; }
+.landing-brand { display:flex; align-items:center; gap:8px; color:#e0e0e0; text-decoration:none; font-weight:800; letter-spacing:.04em; }
+.ticker-strip { display:flex; gap:18px; flex:1; overflow:hidden; font-size:12px; }
+.ticker-strip span { white-space:nowrap; }
+.ticker-strip em { font-style:normal; margin-left:5px; }
+.landing-actions { display:flex; align-items:center; gap:8px; }
+.landing-actions a, .link-button { text-decoration:none; color:#e0e0e0; padding:8px 12px; }
+.btn-primary { background:#387ed1!important; border:1px solid #387ed1!important; color:#fff!important; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+.secondary-button { border:1px solid #2a2a2a; text-decoration:none; color:#e0e0e0; padding:8px 12px; }
+.landing-hero { min-height:520px; display:grid; grid-template-columns:1fr 1.15fr; align-items:center; gap:48px; max-width:1180px; margin:auto; padding:48px 32px; }
+.landing-hero h1 { max-width:650px; font-size:48px; line-height:1.05; text-transform:none; }
+.eyebrow { color:#ff5722; font-weight:700; letter-spacing:.12em; }
+.hero-copy { max-width:560px; color:#8a8a8a; font-size:16px; margin:18px 0 24px; }
+.terminal-preview { height:330px; border:1px solid #2a2a2a; background:#121212; }
+.preview-head { height:54px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid #2a2a2a; }
+.preview-head b { margin-left:auto; }
+.preview-chart { height:220px; display:flex; align-items:flex-end; gap:6px; padding:20px 18px 10px; background:linear-gradient(#1c2028 1px,transparent 1px); background-size:100% 44px; }
+.preview-chart i { flex:1; max-width:18px; background:#26a69a66; border-top:2px solid #26a69a; }
+.preview-signal { height:56px; display:flex; align-items:center; gap:12px; padding:0 16px; border-top:1px solid #2a2a2a; }
+.preview-signal b { color:#26a69a; } .preview-signal em { margin-left:auto; color:#8a8a8a; font-style:normal; }
+.feature-grid { display:grid; grid-template-columns:repeat(3,1fr); max-width:1180px; margin:0 auto 40px; border-top:1px solid #2a2a2a; border-left:1px solid #2a2a2a; }
+.feature-grid article { min-height:130px; padding:24px; border-right:1px solid #2a2a2a; border-bottom:1px solid #2a2a2a; }
+.feature-grid p { color:#8a8a8a; margin-top:8px; }
+.positive { color:#26a69a!important; } .negative { color:#df514c!important; }
+
+.terminal-grid { display:grid; grid-template-columns:340px minmax(0,1fr); height:calc(100vh - 48px); }
+.marketwatch { background:#181818; border-right:1px solid #2a2a2a; overflow:hidden; display:flex; flex-direction:column; }
+.market-search { margin:8px 10px; width:calc(100% - 20px); }
+.search-results { position:absolute; z-index:20; top:94px; left:10px; width:320px; max-height:300px; overflow:auto; background:#1e1e1e; border:1px solid #2a2a2a; }
+.search-results button { width:100%; display:flex; gap:8px; border:0!important; border-bottom:1px solid #2a2a2a!important; background:#1e1e1e!important; }
+.watchlist-head { height:30px; display:flex; justify-content:space-between; padding:6px 10px; color:#8a8a8a; border-top:1px solid #2a2a2a; border-bottom:1px solid #2a2a2a; }
+.watchlist { overflow:auto; }
+.watch-row { height:38px; display:grid; grid-template-columns:1fr 120px 100px; align-items:center; padding:0 10px; border-bottom:1px solid #242424; position:relative; cursor:pointer; }
+.watch-row:hover,.watch-row.selected { background:#202020; }
+.watch-row.selected { border-left:2px solid #387ed1; }
+.watch-row>div:last-child { text-align:right; display:flex; flex-direction:column; }
+.watch-row>div:last-child span { font-size:11px; }
+.watch-row>div:nth-child(2) { display:none; position:absolute; right:8px; }
+.watch-row:hover>div:nth-child(2) { display:flex; }
+.watch-row:hover>div:last-child { visibility:hidden; }
+.row-actions button { padding:3px 6px; margin-left:3px; }
+.workspace { min-width:0; display:flex; flex-direction:column; overflow:hidden; }
+.equity-strip { height:48px; display:grid; grid-template-columns:repeat(4,1fr); border-bottom:1px solid #2a2a2a; }
+.equity-strip span { display:flex; align-items:center; justify-content:space-between; padding:0 12px; color:#8a8a8a; border-right:1px solid #2a2a2a; }
+.equity-strip b { color:#e0e0e0; }
+.stock-header { min-height:76px; display:flex; align-items:center; gap:16px; padding:8px 12px; border-bottom:1px solid #2a2a2a; }
+.stock-header h1 { font-size:16px; }
+.stock-ltp { display:flex; flex-direction:column; } .stock-ltp b { font-size:18px; }
+.stock-range { display:flex; flex-direction:column; color:#8a8a8a; }
+.ai-study { flex:1; display:flex; align-items:center; gap:8px; flex-wrap:wrap; color:#8a8a8a; }
+.auto-toggle.on { color:#26a69a!important; border-color:#26a69a!important; }
+.chart-area { height:330px; min-height:260px; border-bottom:1px solid #2a2a2a; }
+.timeframe-bar { height:30px; display:flex; gap:4px; padding:3px 12px; border-bottom:1px solid #242424; }
+.timeframe-bar button { padding:2px 8px; }
+.kite-chart-wrap { height:300px; } .chart-toolbar { height:28px; display:flex; justify-content:space-between; align-items:center; padding:0 10px; color:#8a8a8a; }
+.lightweight-chart { height:272px; position:relative; } .chart-empty { position:absolute; inset:0; display:grid; place-items:center; color:#8a8a8a; z-index:2; }
+.bottom-workspace { flex:1; min-height:220px; display:grid; grid-template-columns:minmax(0,1fr)330px; overflow:hidden; }
+.bottom-panel { min-width:0; overflow:auto; border-right:1px solid #2a2a2a; }
+.bottom-tabs { height:38px; display:flex; border-bottom:1px solid #2a2a2a; }
+.bottom-tabs button { border:0!important; border-bottom:2px solid transparent!important; border-radius:0!important; background:transparent!important; }
+.bottom-tabs button.active { color:#ff5722!important; border-bottom-color:#ff5722!important; }
+.bottom-panel table { width:100%; border-collapse:collapse; }
+.bottom-panel th,.bottom-panel td { text-align:left; padding:7px 10px; border-bottom:1px solid #242424; }
+.fundamentals { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; padding:10px; }
+.fundamentals div { border:1px solid #2a2a2a; padding:8px; display:flex; flex-direction:column; } .fundamentals span { color:#8a8a8a; } .fundamentals p { grid-column:1/-1; color:#8a8a8a; }
+.order-window { background:#1e1e1e; display:flex; flex-direction:column; }
+.order-window header { height:42px; display:flex; align-items:center; padding:0 12px; color:#fff; } .order-window .buy-head { background:#387ed1; } .order-window .sell-head { background:#df514c; }
+.side-toggle,.order-types { display:grid; grid-template-columns:1fr 1fr; padding:8px; gap:6px; }
+.order-types { grid-template-columns:repeat(3,1fr); }
+.side-toggle button.buy { background:#387ed1!important; } .side-toggle button.sell { background:#df514c!important; }
+.order-window label { display:flex; justify-content:space-between; align-items:center; margin:6px 8px; color:#8a8a8a; } .order-window label input { width:120px; }
+.estimated,.ai-helper { display:flex; justify-content:space-between; margin:auto 8px 8px; color:#8a8a8a; }
+.submit-order { margin:8px; height:38px; color:#fff!important; } .buy-submit { background:#387ed1!important; } .sell-submit { background:#df514c!important; }
+.order-message { margin:8px; color:#8a8a8a; } .auto-log div,.audit-feed div { display:flex; gap:12px; padding:8px 10px; border-bottom:1px solid #242424; } .auto-log span,.audit-feed span { color:#8a8a8a; }
+
+.app-page .kite-navbar a { color:#8a8a8a; text-decoration:none; } .app-page .kite-navbar a.nav-active { color:#ff5722; }
+.lab-layout { display:grid; grid-template-columns:280px 1fr; min-height:calc(100vh - 48px); }
+.lab-controls { padding:20px; border-right:1px solid #2a2a2a; display:flex; flex-direction:column; gap:14px; } .lab-controls label { display:flex; flex-direction:column; gap:5px; color:#8a8a8a; }
+.lab-results { padding:20px; } .metrics-grid { display:grid; grid-template-columns:repeat(5,1fr); border:1px solid #2a2a2a; } .metrics-grid div { display:flex; flex-direction:column; padding:12px; border-right:1px solid #2a2a2a; } .metrics-grid span { color:#8a8a8a; }
+.equity-chart { height:280px; display:flex; align-items:flex-end; gap:2px; border:1px solid #2a2a2a; margin:16px 0; } .equity-chart i { flex:1; background:#26a69a66; border-top:1px solid #26a69a; }
+.empty-panel { height:280px; display:grid; place-items:center; border:1px solid #2a2a2a; color:#8a8a8a; }
+.portfolio-layout { display:grid; grid-template-columns:minmax(0,1fr)360px; min-height:calc(100vh - 48px); }
+.portfolio-layout>section { padding:20px; } .health-panel { padding:20px; border-left:1px solid #2a2a2a; } .portfolio-card { border:1px solid #2a2a2a; margin-top:12px; } .portfolio-card header { display:flex; justify-content:space-between; padding:10px; border-bottom:1px solid #2a2a2a; }
+.portfolio-summary { display:flex; gap:20px; padding:10px; color:#8a8a8a; } .portfolio-summary b { color:#e0e0e0; }
+.health-score { display:block; font-size:20px; color:#26a69a; margin:16px 0; } .warning { color:#ff5722!important; } .order-book div { display:grid; grid-template-columns:50px 1fr 60px 70px; gap:8px; padding:8px 0; border-bottom:1px solid #242424; }
+
+@media(max-width:1000px){ .landing-hero{grid-template-columns:1fr}.landing-nav .ticker-strip{display:none}.feature-grid{grid-template-columns:repeat(2,1fr)}.terminal-grid{grid-template-columns:280px minmax(600px,1fr); overflow:auto}.bottom-workspace{grid-template-columns:minmax(0,1fr)300px}.portfolio-layout,.lab-layout{grid-template-columns:1fr}.health-panel{border-left:0;border-top:1px solid #2a2a2a}.metrics-grid{grid-template-columns:repeat(2,1fr)} }
+
 *,
 *::before,
 *::after {
@@ -1259,5 +1349,2603 @@ main {
 
   .quantora-terminal .kite-margin-cell:nth-child(-n + 2) {
     border-bottom: 1px solid var(--kite-border);
+  }
+}
+
+/* Shared workstation header */
+.quantora-terminal {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.quantora-terminal .workstation-navbar {
+  position: relative;
+  z-index: 15;
+  width: 100%;
+  height: 52px;
+  flex: 0 0 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 18px;
+  border-bottom: 1px solid #2a2a2a;
+  background: #16181d;
+}
+
+.navbar-market-cluster,
+.navbar-route-tabs,
+.navbar-user-cluster,
+.navbar-brand,
+.navbar-ticker,
+.navbar-market-switch {
+  display: flex;
+  align-items: center;
+}
+
+.navbar-market-cluster {
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 14px;
+}
+
+.quantora-terminal .navbar-brand {
+  flex: 0 0 auto;
+  gap: 8px;
+  color: #f1f5f9;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.navbar-brand-mark {
+  position: relative;
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+}
+
+.navbar-brand-mark i,
+.navbar-brand-mark b {
+  position: absolute;
+  display: block;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+}
+
+.navbar-brand-mark i {
+  top: 0;
+  left: 0;
+  border: 2px solid #ff5722;
+}
+
+.navbar-brand-mark b {
+  right: 0;
+  bottom: 0;
+  border: 2px solid #387ed1;
+  background: #16181d;
+}
+
+.navbar-divider {
+  width: 1px;
+  height: 24px;
+  flex: 0 0 1px;
+  background: #2a2a2a;
+}
+
+.navbar-ticker {
+  min-width: 0;
+  gap: 8px;
+  font-size: 11px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.navbar-ticker > b {
+  color: #f1f5f9;
+  font-weight: 650;
+}
+
+.navbar-ticker > span {
+  color: #d3dae3;
+}
+
+.navbar-ticker > em {
+  font-style: normal;
+}
+
+.navbar-ticker > small {
+  padding-left: 8px;
+  border-left: 1px solid #30343b;
+  color: #8591a0;
+  font-size: 9px;
+}
+
+.quantora-terminal .navbar-market-switch {
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid #30343b;
+  border-radius: 3px;
+}
+
+.quantora-terminal .navbar-market-switch button {
+  min-height: 27px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 9px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.quantora-terminal .navbar-market-switch button + button {
+  border-left: 1px solid #30343b;
+}
+
+.quantora-terminal .navbar-market-switch button.active {
+  background: #242831;
+  color: #f8fafc;
+}
+
+.navbar-market-switch button span {
+  margin-left: 3px;
+  color: #8290a1;
+  font-size: 8px;
+}
+
+.navbar-route-tabs {
+  align-self: stretch;
+  flex: 0 0 auto;
+  justify-content: center;
+  gap: 22px;
+  white-space: nowrap;
+}
+
+.quantora-terminal .navbar-route-tabs a {
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.quantora-terminal .navbar-route-tabs a:hover {
+  color: #e2e8f0;
+}
+
+.quantora-terminal .navbar-route-tabs a.active {
+  border-bottom-color: #ff5722;
+  color: #f8fafc;
+}
+
+.navbar-user-cluster {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: flex-end;
+  gap: 13px;
+}
+
+.navbar-feed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border: 1px solid #30343b;
+  border-radius: 3px;
+  color: #9aa5b3;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.navbar-feed i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+
+.navbar-feed.connected {
+  border-color: rgba(38, 166, 154, 0.32);
+  color: #55c5aa;
+}
+
+.navbar-feed.connected i {
+  background: #26a69a;
+  box-shadow: 0 0 7px rgba(38, 166, 154, 0.45);
+}
+
+.navbar-user-greeting {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #aab4c2;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.navbar-user-greeting > i {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #3b414b;
+  border-radius: 50%;
+  background: #23262d;
+  color: #dce5ef;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.navbar-user-greeting b {
+  color: #eef2f7;
+  font-weight: 600;
+}
+
+.quantora-terminal .navbar-logout {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid #303030;
+  border-radius: 3px;
+  background: transparent;
+  color: #bac3ce;
+  font-size: 10px;
+}
+
+.quantora-terminal .navbar-logout:hover {
+  border-color: #414650;
+  background: #1e2028;
+  color: #fff;
+}
+
+/* Workstation layout, chart and order ticket */
+.quantora-terminal .terminal-grid {
+  height: calc(100vh - 52px);
+  min-height: 0;
+  grid-template-columns: 340px minmax(0, 1fr);
+}
+
+.quantora-terminal .marketwatch {
+  min-height: 0;
+}
+
+.quantora-terminal .watch-row .watch-symbol {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.quantora-terminal .watch-symbol > span {
+  margin-left: 6px;
+  color: #8490a0;
+  font-size: 9px;
+}
+
+.quantora-terminal .workspace {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.quantora-terminal .equity-strip {
+  height: 40px;
+  flex: 0 0 40px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.quantora-terminal .equity-strip span {
+  min-width: 0;
+  gap: 8px;
+  padding: 0 10px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.quantora-terminal .equity-strip b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quantora-terminal .stock-header {
+  min-height: 56px;
+  flex: 0 0 56px;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 12px;
+}
+
+.stock-heading-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.stock-heading-main > div:first-child {
+  min-width: 105px;
+}
+
+.quantora-terminal .stock-heading-main h1 {
+  margin: 0;
+  color: #f1f5f9;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.stock-heading-main > div:first-child > span {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  color: #8692a1;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quantora-terminal .stock-ltp {
+  gap: 0;
+}
+
+.quantora-terminal .stock-ltp b {
+  color: #f1f5f9;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .stock-ltp > span,
+.stock-range {
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-range {
+  gap: 2px;
+}
+
+.quantora-terminal .auto-toggle {
+  flex: 0 0 auto;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border-color: #3a3f46;
+  background: #1a1c20;
+  color: #aab4c2;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+}
+
+.quantora-terminal .auto-toggle > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #7d8794;
+}
+
+.quantora-terminal .auto-toggle.on {
+  border-color: rgba(38, 166, 154, 0.6) !important;
+  background: rgba(38, 166, 154, 0.11);
+  color: #4bc3a2 !important;
+}
+
+.quantora-terminal .auto-toggle.on > i {
+  background: #26a69a;
+  box-shadow: 0 0 8px rgba(38, 166, 154, 0.65);
+}
+
+.quantora-terminal .ai-study-bar {
+  min-height: 37px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  overflow-x: auto;
+  padding: 4px 12px;
+  border-bottom: 1px solid #2a2a2a;
+  background: #181818;
+  color: #909cab;
+  font-size: 9px;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+
+.ai-study-bar > span:not(.study-signal):not(.study-confidence):not(.ai-inline-warning) {
+  white-space: nowrap;
+}
+
+.ai-study-bar > span b {
+  margin-left: 3px;
+  color: #e1e7ee;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .study-evaluate,
+.quantora-terminal .study-apply {
+  min-height: 25px;
+  flex: 0 0 auto;
+  padding: 0 8px;
+  font-size: 9px;
+}
+
+.quantora-terminal .study-evaluate {
+  border-color: #387ed1;
+  background: #387ed1;
+  color: #fff;
+  font-weight: 650;
+}
+
+.study-signal {
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.study-signal.buy {
+  border-color: rgba(38, 166, 154, 0.38);
+  background: rgba(38, 166, 154, 0.1);
+  color: #26a69a;
+}
+
+.study-signal.sell {
+  border-color: rgba(223, 81, 76, 0.38);
+  background: rgba(223, 81, 76, 0.1);
+  color: #df514c;
+}
+
+.study-signal.hold {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.08);
+  color: #f59e0b;
+}
+
+.study-confidence {
+  color: #adb8c5;
+}
+
+.study-confidence b {
+  color: #f1f5f9 !important;
+}
+
+.quantora-terminal .study-apply {
+  border-color: rgba(56, 126, 209, 0.6);
+  background: rgba(56, 126, 209, 0.13);
+  color: #8db9ed;
+}
+
+.quantora-terminal .study-apply:disabled {
+  opacity: 0.45;
+}
+
+.study-hint {
+  color: #788493;
+}
+
+.ai-inline-warning {
+  color: #f08a82;
+}
+
+.quantora-terminal .auto-control-strip {
+  min-height: 39px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 4px 12px;
+  border-bottom: 1px solid #2a2a2a;
+  background: #151719;
+  color: #aab4c2;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.auto-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #9aa6b5;
+}
+
+.auto-countdown > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #26a69a;
+}
+
+.auto-countdown b {
+  color: #4bc3a2;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .auto-control-strip label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #8e9aa9;
+  font-size: 9px;
+}
+
+.quantora-terminal .auto-control-strip select,
+.quantora-terminal .auto-control-strip input:not([type="range"]):not([type="checkbox"]) {
+  height: 24px;
+  min-width: 45px;
+  padding: 2px 5px;
+  font-size: 9px;
+}
+
+.quantora-terminal .auto-control-strip select {
+  min-width: 93px;
+}
+
+.auto-range-control,
+.auto-cooldown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.quantora-terminal .auto-range-control input[type="range"] {
+  width: 68px;
+  height: 12px;
+  accent-color: #387ed1;
+}
+
+.auto-range-control b {
+  min-width: 27px;
+  color: #d4dce6;
+  font-variant-numeric: tabular-nums;
+}
+
+.auto-cooldown input {
+  width: 43px;
+}
+
+.quantora-terminal .auto-risk-toggle {
+  gap: 4px;
+  color: #aab4c2;
+}
+
+.quantora-terminal .auto-risk-toggle input {
+  margin: 0;
+  accent-color: #387ed1;
+}
+
+.quantora-terminal .chart-area {
+  min-height: 300px;
+  height: auto;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.quantora-terminal .timeframe-bar {
+  height: 29px;
+  flex: 0 0 29px;
+}
+
+.quantora-terminal .kite-chart-wrap {
+  min-height: 0;
+  height: auto;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 4px;
+}
+
+.quantora-terminal .chart-toolbar {
+  height: 23px;
+  flex: 0 0 23px;
+  font-size: 9px;
+}
+
+.quantora-terminal .lightweight-chart {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  flex: 1 1 0;
+}
+
+.quantora-terminal .bottom-workspace {
+  height: 275px;
+  min-height: 275px;
+  flex: 0 0 275px;
+  grid-template-columns: minmax(0, 1fr) 310px;
+}
+
+.quantora-terminal .bottom-panel {
+  min-height: 0;
+}
+
+.quantora-terminal .bottom-tabs {
+  height: 36px;
+  overflow-x: auto;
+  flex: 0 0 36px;
+}
+
+.quantora-terminal .bottom-tabs button {
+  flex: 0 0 auto;
+  padding: 0 11px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.quantora-terminal .empty-positions {
+  height: 72px;
+  color: #7f8a98;
+  font-size: 10px;
+  text-align: center;
+  white-space: normal;
+}
+
+.quantora-terminal .auto-log {
+  max-height: calc(100% - 36px);
+  overflow-y: auto;
+}
+
+.quantora-terminal .auto-log > div {
+  align-items: flex-start;
+  color: #c1cad5;
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.quantora-terminal .auto-log > div span {
+  flex: 0 0 auto;
+  color: #8591a0;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty-log {
+  padding: 16px 12px;
+  color: #7f8a98;
+  font-size: 10px;
+}
+
+.quantora-terminal .order-window {
+  min-width: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 10px 14px;
+  gap: 5px;
+  border-left: 1px solid #2a2a2a;
+  background: #1e1e1e;
+}
+
+.quantora-terminal .order-window > header {
+  min-height: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  margin: -10px -14px 2px;
+  padding: 0 14px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.quantora-terminal .side-toggle,
+.quantora-terminal .order-types {
+  min-height: 29px;
+  flex: 0 0 29px;
+  gap: 5px;
+  padding: 1px 0;
+}
+
+.quantora-terminal .side-toggle button,
+.quantora-terminal .order-types button {
+  min-height: 26px;
+  padding: 3px 5px;
+  font-size: 9px;
+}
+
+.quantora-terminal .order-window label {
+  min-height: 29px;
+  flex: 0 0 29px;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: #929eac;
+  font-size: 9px;
+}
+
+.quantora-terminal .order-window label input {
+  width: 125px;
+  height: 28px;
+  padding: 3px 7px;
+}
+
+.quantora-terminal .estimated,
+.quantora-terminal .ai-helper {
+  min-height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  margin: 1px 0;
+  color: #8e9aa9;
+  font-size: 9px;
+}
+
+.quantora-terminal .estimated b {
+  color: #e2e8f0;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .ai-helper {
+  color: #a6b1bf;
+}
+
+.quantora-terminal .submit-order {
+  width: 100%;
+  min-height: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  margin: auto 0 0;
+  border: 0;
+  border-radius: 3px;
+  color: #fff !important;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.quantora-terminal .buy-submit {
+  background: #387ed1 !important;
+}
+
+.quantora-terminal .sell-submit {
+  background: #df514c !important;
+}
+
+.terminal-toast {
+  position: fixed;
+  z-index: 60;
+  top: 62px;
+  right: 18px;
+  max-width: min(440px, calc(100vw - 36px));
+  padding: 10px 13px;
+  border: 1px solid #2a2a2a;
+  border-radius: 3px;
+  background: #1e1e1e;
+  color: #e3e9f0;
+  font-size: 11px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.terminal-toast.success {
+  border-color: rgba(38, 166, 154, 0.55);
+}
+
+.terminal-toast.error {
+  border-color: rgba(223, 81, 76, 0.55);
+  color: #f0918c;
+}
+
+.quantora-terminal .app-page .workstation-navbar + .lab-layout,
+.quantora-terminal .app-page .workstation-navbar + .portfolio-layout {
+  min-height: calc(100vh - 52px);
+}
+
+.quantora-terminal.app-page .lab-layout,
+.quantora-terminal.app-page .portfolio-layout {
+  height: calc(100vh - 52px);
+  min-height: 0;
+  overflow: auto;
+}
+
+@media (max-width: 1200px) {
+  .quantora-terminal .workstation-navbar {
+    gap: 10px;
+    padding: 0 12px;
+  }
+
+  .navbar-market-cluster,
+  .navbar-user-cluster {
+    gap: 8px;
+  }
+
+  .navbar-route-tabs {
+    gap: 13px;
+  }
+
+  .quantora-terminal .navbar-route-tabs a {
+    font-size: 11px;
+  }
+
+  .navbar-user-greeting {
+    gap: 5px;
+  }
+
+  .quantora-terminal .terminal-grid {
+    grid-template-columns: 290px minmax(0, 1fr);
+  }
+
+  .quantora-terminal .bottom-workspace {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+
+  .quantora-terminal .auto-control-strip {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 900px) {
+  .quantora-terminal .workstation-navbar {
+    height: auto;
+    min-height: 52px;
+    flex-wrap: wrap;
+    padding: 7px 12px;
+  }
+
+  .navbar-market-cluster {
+    flex: 1 1 auto;
+  }
+
+  .navbar-route-tabs {
+    order: 3;
+    height: 34px;
+    flex: 1 0 100%;
+  }
+
+  .navbar-user-cluster {
+    flex: 0 0 auto;
+  }
+
+  .quantora-terminal .terminal-grid {
+    height: calc(100vh - 93px);
+    grid-template-columns: 245px minmax(600px, 1fr);
+    overflow: auto;
+  }
+
+  .quantora-terminal .workspace {
+    min-width: 600px;
+  }
+}
+
+@media (max-width: 600px) {
+  .quantora-terminal .navbar-divider,
+  .navbar-ticker > small,
+  .navbar-feed,
+  .navbar-user-greeting > span {
+    display: none;
+  }
+
+  .navbar-user-cluster {
+    margin-left: auto;
+  }
+
+  .quantora-terminal .terminal-grid {
+    height: calc(100vh - 92px);
+    grid-template-columns: 200px minmax(600px, 1fr);
+  }
+}
+
+@media (max-height: 850px) and (min-width: 901px) {
+  .quantora-terminal .equity-strip {
+    height: 34px;
+    flex-basis: 34px;
+  }
+
+  .quantora-terminal .stock-header {
+    min-height: 50px;
+    flex-basis: 50px;
+  }
+
+  .quantora-terminal .ai-study-bar {
+    min-height: 33px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  .quantora-terminal .auto-control-strip {
+    min-height: 34px;
+    gap: 8px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  .quantora-terminal .bottom-workspace {
+    height: 275px;
+    min-height: 275px;
+    flex-basis: 275px;
+  }
+}
+
+/* Two-tier stock identity and AI study */
+.quantora-terminal .equity-strip {
+  height: auto;
+  min-height: 48px;
+  flex: 0 0 auto;
+  gap: 20px;
+  padding: 8px 16px;
+}
+
+.quantora-terminal .equity-strip span {
+  min-width: 0;
+  padding: 0 20px 0 0;
+  gap: 10px;
+}
+
+.quantora-terminal .equity-strip span:last-child {
+  padding-right: 0;
+  border-right: 0;
+}
+
+.quantora-terminal .stock-header {
+  min-height: 0;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid #2a2a2a;
+}
+
+.stock-header-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.quantora-terminal .stock-heading-main {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 24px);
+}
+
+.stock-identity {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.stock-identity > div {
+  min-width: 0;
+}
+
+.quantora-terminal .stock-heading-main .exchange-pill {
+  display: inline-block;
+  max-width: none;
+  overflow: visible;
+  color: #a2adba;
+  font-size: 8px;
+  line-height: 1.4;
+  text-overflow: clip;
+}
+
+.quantora-terminal .stock-identity h1 {
+  color: #f1f5f9;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.quantora-terminal .stock-identity > div > span {
+  display: block;
+  max-width: 230px;
+  overflow: hidden;
+  color: #94a3b8;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exchange-pill {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid #30343b;
+  border-radius: 2px;
+  color: #a2adba;
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.quantora-terminal .stock-ltp {
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.quantora-terminal .stock-ltp b {
+  color: #f1f5f9;
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .stock-ltp > span {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .stock-range {
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  color: #94a3b8;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.stock-range i {
+  color: #626d7a;
+  font-style: normal;
+}
+
+.stock-header-controls {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.quantora-terminal .stock-header-controls .study-evaluate,
+.quantora-terminal .stock-header-controls .auto-toggle {
+  min-height: 32px;
+  height: 32px;
+  padding: 6px 12px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.quantora-terminal .stock-header-controls .study-evaluate {
+  border: 1px solid #387ed1;
+  border-radius: 3px;
+  background: #387ed1;
+  color: #fff;
+}
+
+.quantora-terminal .stock-header-controls .auto-toggle {
+  border: 1px solid #30343b;
+  border-radius: 3px;
+}
+
+.quantora-terminal .ai-study-bar {
+  min-height: 39px;
+  margin-top: 8px;
+  position: relative;
+  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  overflow: visible;
+  border: 1px solid #262930;
+  border-radius: 3px;
+  background: #16181d;
+  color: #a5afbc;
+  font-size: 10px;
+  white-space: normal;
+}
+
+.study-cluster {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.study-cluster + .study-cluster {
+  padding-left: 14px;
+  border-left: 1px solid #262930;
+}
+
+.study-signal-cluster {
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.quantora-terminal .study-confidence {
+  color: #d3dae3;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.study-metrics-cluster,
+.study-levels-cluster {
+  flex-wrap: wrap;
+}
+
+.study-metrics-cluster > span,
+.study-levels-cluster > span {
+  color: #929eac;
+  white-space: nowrap;
+}
+
+.quantora-terminal .ai-study-bar .study-cluster > span b {
+  color: #e4e9ef;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .ai-study-bar .study-apply {
+  min-height: 26px;
+  height: 26px;
+  padding: 4px 10px;
+  border: 1px solid #387ed1;
+  border-radius: 3px;
+  background: rgba(56, 126, 209, 0.15);
+  color: #a9cbf3;
+  font-size: 9px;
+}
+
+.quantora-terminal .ai-study-bar .ai-inline-warning {
+  flex: 1 1 100%;
+  color: #f08a82;
+  white-space: normal;
+}
+
+@media (max-width: 1200px) {
+  .quantora-terminal .equity-strip {
+    gap: 12px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .quantora-terminal .equity-strip span {
+    padding-right: 12px;
+  }
+
+  .quantora-terminal .stock-heading-main {
+    gap: 12px;
+  }
+
+  .quantora-terminal .stock-identity > div > span {
+    max-width: 170px;
+  }
+
+  .quantora-terminal .ai-study-bar {
+    gap: 10px;
+  }
+
+  .study-cluster {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 700px) {
+  .stock-header-row {
+    align-items: flex-start;
+  }
+
+  .quantora-terminal .stock-heading-main {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .stock-header-controls {
+    gap: 6px;
+  }
+
+  .quantora-terminal .stock-header-controls .study-evaluate,
+  .quantora-terminal .stock-header-controls .auto-toggle {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .quantora-terminal .equity-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 8px;
+  }
+
+  .quantora-terminal .equity-strip span:nth-child(2) {
+    border-right: 0;
+  }
+
+  .study-cluster + .study-cluster {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* Keep the order ticket compact and reserve enough height for its submit action. */
+.quantora-terminal .bottom-workspace {
+  height: clamp(290px, 32vh, 320px);
+  min-height: 290px;
+  flex: 0 0 clamp(290px, 32vh, 320px);
+}
+
+.quantora-terminal .order-window {
+  min-height: 0;
+  padding: 8px 12px;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.quantora-terminal .order-window > header {
+  min-height: 32px;
+  height: 32px;
+  flex-basis: 32px;
+  margin: -8px -12px 0;
+  padding: 0 12px;
+}
+
+.quantora-terminal .side-toggle,
+.quantora-terminal .order-types {
+  min-height: 32px;
+  flex-basis: 32px;
+  gap: 6px;
+}
+
+.quantora-terminal .side-toggle button,
+.quantora-terminal .order-types button {
+  min-height: 32px;
+  height: 32px;
+}
+
+.quantora-terminal .order-window label {
+  min-height: 34px;
+  flex-basis: 34px;
+}
+
+.quantora-terminal .order-window label input {
+  height: 34px;
+}
+
+.quantora-terminal .estimated,
+.quantora-terminal .ai-helper {
+  min-height: 18px;
+  margin: 0;
+}
+
+.quantora-terminal .submit-order {
+  min-height: 34px;
+  height: 34px;
+  flex-basis: 34px;
+}
+
+.quantora-terminal .auto-control-strip {
+  min-height: 38px;
+  gap: 10px;
+  padding: 5px 12px;
+  font-size: 12px;
+  flex-wrap: nowrap;
+}
+
+.quantora-terminal .auto-control-strip label {
+  font-size: 10px;
+}
+
+@media (max-height: 850px) and (min-width: 901px) {
+  .quantora-terminal .chart-area {
+    min-height: 100px;
+  }
+
+  .quantora-terminal .bottom-workspace {
+    height: 340px;
+    min-height: 340px;
+    flex-basis: 340px;
+  }
+}
+
+.quantora-terminal .chart-area {
+  min-height: 360px;
+  flex: 1.35 1 0;
+}
+
+.quantora-terminal .bottom-workspace {
+  height: clamp(340px, 34vh, 380px);
+  min-height: 340px;
+  flex: 0 0 clamp(340px, 34vh, 380px);
+}
+
+.quantora-terminal .order-window {
+  padding: 8px 12px;
+  gap: 6px;
+}
+
+.quantora-terminal .order-window > header {
+  min-height: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  margin: -8px -12px 0;
+  padding: 0 12px;
+}
+
+.quantora-terminal .order-window label {
+  min-height: 32px;
+  flex-basis: 32px;
+}
+
+.quantora-terminal .order-window label input,
+.quantora-terminal .order-window label select {
+  height: 32px;
+}
+
+.quantora-terminal .bracket-levels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+}
+
+.quantora-terminal .order-window .bracket-levels label {
+  min-width: 0;
+  min-height: 32px;
+  flex: 0 0 32px;
+  gap: 4px;
+  font-size: 8px;
+}
+
+.quantora-terminal .order-window .bracket-levels input {
+  min-width: 0;
+  width: 82px;
+  height: 30px;
+  padding: 2px 5px;
+}
+
+.risk-toolbar {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.risk-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.quantora-terminal .risk-chips button {
+  min-height: 25px;
+  height: 25px;
+  padding: 3px 7px;
+  border: 1px solid #30343b;
+  border-radius: 3px;
+  background: #17191e;
+  color: #aab4c2;
+  font-size: 9px;
+}
+
+.quantora-terminal .risk-chips button.active {
+  border-color: #387ed1;
+  background: rgba(56, 126, 209, 0.15);
+  color: #b7d2f2;
+}
+
+.quantora-terminal .order-window .setup-tag {
+  min-height: 28px;
+  flex: 0 0 auto;
+  gap: 5px;
+  font-size: 8px;
+}
+
+.quantora-terminal .order-window .setup-tag select {
+  width: 94px;
+  min-width: 0;
+  padding: 2px 4px;
+  font-size: 8px;
+}
+
+.risk-summary {
+  min-height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  color: #8e9aa9;
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.risk-summary b {
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+.quantora-terminal .submit-order {
+  min-height: 34px;
+  height: 34px;
+  flex-basis: 34px;
+}
+
+.quantora-terminal .auto-control-strip {
+  min-height: 38px;
+  gap: 10px;
+  padding: 5px 12px;
+  font-size: 12px;
+  flex-wrap: nowrap;
+}
+
+.quantora-terminal .auto-control-strip label {
+  flex: 0 0 auto;
+  font-size: 10px;
+}
+
+.quantora-terminal .auto-control-strip input[type="number"] {
+  width: 48px;
+}
+
+.regime-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 19px;
+  padding: 2px 6px;
+  border: 1px solid #343943;
+  border-radius: 2px;
+  color: #adb7c5;
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.regime-badge.trending {
+  border-color: rgba(38, 166, 154, 0.38);
+  color: #42b8a8;
+}
+
+.regime-badge.range-bound {
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #f0b74e;
+}
+
+.regime-badge.high-vol-chop {
+  border-color: rgba(223, 81, 76, 0.42);
+  color: #e47a74;
+}
+
+.quantora-terminal .study-why-toggle {
+  min-height: 22px;
+  padding: 2px 7px;
+  border: 1px solid #343943;
+  border-radius: 2px;
+  background: #191b20;
+  color: #aab4c2;
+  font-size: 9px;
+}
+
+.study-why-popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 10px;
+  width: min(520px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid #30343b;
+  border-radius: 3px;
+  background: #181a20;
+  color: #d7dee8;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+  white-space: normal;
+}
+
+.study-why-popover > b {
+  color: #f1f5f9;
+  font-size: 11px;
+}
+
+.study-why-popover ul {
+  margin: 8px 0;
+  padding-left: 18px;
+  color: #aeb8c6;
+  line-height: 1.5;
+}
+
+.study-why-popover p {
+  margin: 8px 0;
+  color: #8f9aa8;
+}
+
+.study-advanced-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding-top: 8px;
+  border-top: 1px solid #292d35;
+  color: #8f9aa8;
+  font-size: 9px;
+}
+
+.study-advanced-metrics b {
+  margin-left: 3px;
+  color: #e1e7ee;
+  font-variant-numeric: tabular-nums;
+}
+
+.confluence-strip {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 2px 0;
+  color: #8793a2;
+  font-size: 9px;
+}
+
+.confluence-strip > b {
+  color: #aeb9c7;
+  font-weight: 600;
+}
+
+.confluence-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.confluence-pill {
+  padding: 3px 6px;
+  border: 1px solid #30343b;
+  border-radius: 2px;
+  color: #a7b1be;
+  font-variant-numeric: tabular-nums;
+}
+
+.confluence-pill.buy {
+  border-color: rgba(38, 166, 154, 0.38);
+  color: #36b39f;
+}
+
+.confluence-pill.sell,
+.confluence-pill.err {
+  border-color: rgba(223, 81, 76, 0.4);
+  color: #df706a;
+}
+
+.confluence-pill.hold {
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #e6b24e;
+}
+
+.confluence-summary {
+  margin-left: auto;
+  color: #d0d8e2;
+  font-variant-numeric: tabular-nums;
+}
+
+.screener-panel {
+  min-width: 0;
+  height: calc(100% - 36px);
+  display: flex;
+  flex-direction: column;
+}
+
+.screener-toolbar {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-bottom: 1px solid #282c33;
+  color: #aab4c2;
+  font-size: 9px;
+}
+
+.screener-toolbar > span {
+  flex: 0 0 auto;
+}
+
+.screener-toolbar > span b {
+  margin-left: 4px;
+  color: #f1f5f9;
+}
+
+.screener-filters {
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.quantora-terminal .screener-filters button,
+.quantora-terminal .screener-run {
+  min-height: 25px;
+  padding: 3px 7px;
+  border: 1px solid #30343b;
+  border-radius: 3px;
+  background: #17191e;
+  color: #aab4c2;
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.quantora-terminal .screener-filters button.active,
+.quantora-terminal .screener-run {
+  border-color: #387ed1;
+  color: #b7d2f2;
+}
+
+.quantora-terminal .screener-run {
+  flex: 0 0 auto;
+  margin-left: auto;
+  background: rgba(56, 126, 209, 0.12);
+}
+
+.screener-table-wrap {
+  min-height: 0;
+  overflow: auto;
+}
+
+.quantora-terminal .screener-table {
+  min-width: 670px;
+  width: 100%;
+}
+
+.quantora-terminal .screener-table th button {
+  padding: 3px 0;
+  background: transparent;
+  color: #9da9b7;
+  font-size: 8px;
+  text-align: left;
+}
+
+.screener-row {
+  cursor: pointer;
+}
+
+.screener-row:hover {
+  background: #20232a;
+}
+
+.screener-row .study-signal {
+  display: inline-block;
+}
+
+.command-backdrop {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: min(18vh, 140px) 16px 20px;
+  background: rgba(4, 6, 9, 0.68);
+}
+
+.command-palette {
+  width: min(580px, 100%);
+  max-height: min(72vh, 620px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #343943;
+  border-radius: 5px;
+  background: #181a20;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.command-palette > header {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  border-bottom: 1px solid #2a2e36;
+  color: #edf2f8;
+  font-size: 11px;
+}
+
+.command-palette kbd {
+  padding: 2px 5px;
+  border: 1px solid #363b45;
+  border-radius: 3px;
+  color: #9da8b7;
+  font: inherit;
+  font-size: 8px;
+}
+
+.command-search-row {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.command-search-row > input {
+  min-width: 0;
+  height: 36px;
+  flex: 1;
+  padding: 0 10px;
+  border: 1px solid #343943;
+  border-radius: 3px;
+  background: #111318;
+  color: #edf2f8;
+  font-size: 11px;
+}
+
+.command-market-switch {
+  display: flex;
+  gap: 4px;
+}
+
+.command-market-switch button,
+.command-actions button,
+.command-symbol-results button {
+  border: 1px solid #30343b;
+  border-radius: 3px;
+  background: #1c1f26;
+  color: #aeb8c6;
+}
+
+.command-market-switch button {
+  min-width: 36px;
+  font-size: 9px;
+}
+
+.command-market-switch button.active {
+  border-color: #387ed1;
+  color: #b7d2f2;
+}
+
+.command-section-label {
+  padding: 8px 14px 5px;
+  color: #7f8a98;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.command-actions,
+.command-symbol-results {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 0 8px;
+}
+
+.command-actions button,
+.command-symbol-results button {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 8px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 10px;
+  text-align: left;
+}
+
+.command-actions button:hover,
+.command-symbol-results button:hover {
+  border-color: #30343b;
+  background: #21242c;
+}
+
+.command-symbol-results button b {
+  color: #edf2f8;
+}
+
+.command-symbol-results button span {
+  flex: 1;
+  overflow: hidden;
+  color: #8692a1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-symbol-results p,
+.command-error {
+  padding: 5px 8px;
+  color: #df817b;
+  font-size: 9px;
+}
+
+.command-palette > footer {
+  padding: 9px 14px;
+  border-top: 1px solid #2a2e36;
+  color: #788493;
+  font-size: 8px;
+}
+
+@media (max-height: 850px) and (min-width: 901px) {
+  .quantora-terminal .chart-area {
+    min-height: 100px;
+  }
+
+  .quantora-terminal .bottom-workspace {
+    height: 340px;
+    min-height: 340px;
+    flex-basis: 340px;
+  }
+}
+
+@media (max-width: 700px) {
+  .screener-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .screener-filters {
+    order: 3;
+    flex: 1 0 100%;
+  }
+
+  .risk-summary {
+    font-size: 7px;
+  }
+}
+
+.lab-param-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+
+.lab-param-grid label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #8e9aa9;
+  font-size: 9px;
+}
+
+.lab-param-grid input {
+  width: 100%;
+  height: 32px;
+  padding: 4px 7px;
+  border: 1px solid #30343b;
+  border-radius: 3px;
+  background: #121418;
+  color: #edf2f8;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .lab-compare-button {
+  min-height: 34px;
+  margin-top: 7px;
+  border: 1px solid #343943;
+  border-radius: 3px;
+  background: #1b1e24;
+  color: #c1cad5;
+  font-size: 10px;
+}
+
+.comparison-panel,
+.replay-panel {
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid #2a2e36;
+  border-radius: 3px;
+  background: #17191e;
+}
+
+.comparison-panel h3,
+.replay-panel h3 {
+  margin: 0;
+  color: #e7edf5;
+  font-size: 12px;
+}
+
+.comparison-table-wrap {
+  margin-top: 10px;
+  overflow: auto;
+}
+
+.comparison-table-wrap table {
+  min-width: 690px;
+  width: 100%;
+}
+
+.comparison-table-wrap td:last-child {
+  color: #8e9aa9;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.replay-heading > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.replay-heading > div:first-child span {
+  color: #7f8a98;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.quantora-terminal .replay-controls button,
+.quantora-terminal .replay-controls select {
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid #30343b;
+  border-radius: 3px;
+  background: #1d2027;
+  color: #d3dae3;
+  font-size: 9px;
+}
+
+.quantora-terminal .replay-controls button:disabled {
+  opacity: 0.45;
+}
+
+.replay-scrubber {
+  width: 100%;
+  margin: 8px 0;
+  accent-color: #387ed1;
+}
+
+.replay-ohlc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  color: #9da9b7;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-ohlc span:first-child {
+  flex: 1 0 100%;
+  color: #707c8b;
+}
+
+.tag-performance-panel {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid #2a2e36;
+  border-radius: 3px;
+  background: #17191e;
+}
+
+.tag-performance-panel h3 {
+  margin: 0 0 8px;
+  color: #e7edf5;
+  font-size: 12px;
+}
+
+.tag-performance-panel > p {
+  margin: 8px 0 0;
+  color: #8591a0;
+  font-size: 10px;
+}
+
+.tag-performance-panel table {
+  min-width: 500px;
+  width: 100%;
+}
+
+.lab-tag-performance {
+  overflow: hidden;
+}
+
+.lab-tag-performance .comparison-table-wrap {
+  margin-top: 0;
+}
+
+.quantora-terminal .order-window .bracket-levels input:disabled {
+  opacity: 0.48;
+}
+
+.quantora-terminal .auto-control-strip .auto-risk-toggle {
+  cursor: help;
+}
+
+/* Preserve a compact header and give the candle pane first claim on workspace height. */
+.quantora-terminal .workspace {
+  height: calc(100vh - 52px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.quantora-terminal .equity-strip {
+  height: 34px;
+  min-height: 34px;
+  flex: 0 0 34px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.quantora-terminal .stock-header {
+  min-height: 0;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 7px 14px;
+}
+
+.stock-header-row {
+  min-height: 30px;
+  flex-wrap: nowrap;
+}
+
+.quantora-terminal .stock-heading-main {
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: clamp(10px, 1.4vw, 20px);
+}
+
+.stock-identity {
+  flex: 0 0 auto;
+  gap: 7px;
+}
+
+.stock-identity > div {
+  min-width: 0;
+}
+
+.quantora-terminal .stock-identity h1 {
+  margin: 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.quantora-terminal .stock-identity > div > span {
+  display: none;
+}
+
+.quantora-terminal .stock-ltp b {
+  font-size: 14px;
+}
+
+.quantora-terminal .stock-ltp > span,
+.quantora-terminal .stock-range {
+  font-size: 9px;
+}
+
+.stock-header-controls {
+  gap: 8px;
+}
+
+.quantora-terminal .stock-header-controls .study-evaluate,
+.quantora-terminal .stock-header-controls .auto-toggle {
+  min-height: 28px;
+  height: 28px;
+  padding: 4px 9px;
+  font-size: 9px;
+}
+
+.quantora-terminal .ai-study-bar {
+  min-height: 31px;
+  flex: 0 0 auto;
+  margin-top: 4px;
+  padding: 4px 10px;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 9px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  font-size: 11.5px;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+
+.quantora-terminal .ai-study-bar .study-cluster {
+  min-width: max-content;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: 7px;
+}
+
+.quantora-terminal .ai-study-bar .study-cluster + .study-cluster {
+  padding-left: 9px;
+}
+
+.quantora-terminal .ai-study-bar .study-metrics-cluster {
+  gap: 9px;
+}
+
+.quantora-terminal .study-confidence {
+  font-size: 9px;
+}
+
+.quantora-terminal .ai-study-bar .study-cluster > span b {
+  font-size: 9px;
+}
+
+.quantora-terminal .ai-study-bar .study-apply,
+.quantora-terminal .study-why-toggle {
+  min-height: 23px;
+  height: 23px;
+  padding: 3px 8px;
+}
+
+.study-confluence-cluster {
+  gap: 5px !important;
+}
+
+.study-mtf-label {
+  color: #788493;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.quantora-terminal .study-confluence-cluster .confluence-pills {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.quantora-terminal .study-confluence-cluster .confluence-pill {
+  padding: 2px 4px;
+  font-size: 8px;
+}
+
+.quantora-terminal .confluence-summary {
+  flex: 0 0 auto;
+  margin-left: 1px;
+  color: #bbc5d2;
+  font-size: 8px;
+}
+
+.study-why-popover {
+  position: fixed;
+  top: 126px;
+  left: clamp(16px, 25vw, 360px);
+  width: min(520px, calc(100vw - 32px));
+}
+
+.quantora-terminal .auto-control-strip {
+  min-height: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  gap: 8px;
+  padding: 3px 12px;
+  font-size: 11.5px;
+}
+
+.quantora-terminal .auto-control-strip label {
+  font-size: 9px;
+}
+
+.quantora-terminal .chart-area {
+  min-width: 0;
+  min-height: 360px;
+  flex: 1.8 1 0%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.quantora-terminal .timeframe-bar {
+  height: 28px;
+  flex: 0 0 28px;
+}
+
+.quantora-terminal .kite-chart-wrap {
+  min-height: 0;
+  flex: 1 1 0%;
+  height: auto;
+}
+
+.quantora-terminal .chart-toolbar {
+  height: 22px;
+  flex: 0 0 22px;
+}
+
+.quantora-terminal .lightweight-chart {
+  min-height: 360px;
+  flex: 1 1 0%;
+}
+
+.quantora-terminal .bottom-workspace {
+  height: 235px;
+  min-height: 225px;
+  flex: 0 0 235px;
+}
+
+.quantora-terminal .order-window {
+  min-height: 0;
+  max-height: 100%;
+  padding: 6px 10px;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.quantora-terminal .order-window > header {
+  min-height: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  margin: -6px -10px 0;
+  padding: 0 10px;
+  font-size: 10px;
+}
+
+.order-options-row {
+  min-height: 30px;
+  flex: 0 0 30px;
+  display: flex;
+  gap: 4px;
+}
+
+.quantora-terminal .order-options-row .side-toggle,
+.quantora-terminal .order-options-row .order-types {
+  min-width: 0;
+  min-height: 30px;
+  height: 30px;
+  flex: 1 1 0%;
+  gap: 3px;
+  padding: 0;
+}
+
+.quantora-terminal .order-options-row .side-toggle button,
+.quantora-terminal .order-options-row .order-types button {
+  min-width: 0;
+  min-height: 28px;
+  height: 28px;
+  padding: 2px 4px;
+  font-size: 8px;
+}
+
+.order-fields {
+  min-height: 30px;
+  flex: 0 0 30px;
+  display: flex;
+  gap: 6px;
+}
+
+.quantora-terminal .order-window .order-fields label {
+  min-width: 0;
+  min-height: 30px;
+  flex: 1 1 0%;
+  gap: 4px;
+  font-size: 8px;
+}
+
+.quantora-terminal .order-window .order-fields input {
+  width: 82px;
+  min-width: 0;
+  height: 28px;
+  padding: 2px 5px;
+}
+
+.bracket-entry-row {
+  min-height: 30px;
+  flex: 0 0 30px;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(76px, 1fr);
+  align-items: center;
+  gap: 5px;
+}
+
+.quantora-terminal .order-window .bracket-levels {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.quantora-terminal .order-window .bracket-levels label {
+  min-width: 0;
+  min-height: 28px;
+  flex: 0 0 28px;
+  gap: 3px;
+  font-size: 7px;
+}
+
+.quantora-terminal .order-window .bracket-levels input {
+  width: 58px;
+  min-width: 0;
+  height: 26px;
+  padding: 2px 4px;
+}
+
+.quantora-terminal .order-window .setup-tag {
+  min-width: 0;
+  min-height: 28px;
+  flex: 0 0 auto;
+  gap: 4px;
+  font-size: 7px;
+}
+
+.quantora-terminal .order-window .setup-tag select {
+  width: 68px;
+  min-width: 0;
+  height: 26px;
+  padding: 1px 3px;
+  font-size: 7px;
+}
+
+.risk-tools-row {
+  min-height: 22px;
+  flex: 0 0 22px;
+  display: flex;
+  align-items: center;
+}
+
+.quantora-terminal .risk-chips {
+  gap: 3px;
+}
+
+.quantora-terminal .risk-chips button {
+  min-height: 20px;
+  height: 20px;
+  padding: 1px 6px;
+  font-size: 8px;
+}
+
+.quantora-terminal .risk-summary {
+  min-height: 18px;
+  flex: 0 0 18px;
+  gap: 4px;
+  font-size: 7.5px;
+}
+
+.quantora-terminal .risk-summary span {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.quantora-terminal .submit-order {
+  min-height: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  font-size: 10px;
+}
+
+@media (max-height: 850px) and (min-width: 901px) {
+  .quantora-terminal .terminal-grid {
+    height: auto;
+    min-height: calc(100vh - 52px);
+    overflow-y: auto;
+  }
+
+  .quantora-terminal .workspace {
+    height: auto;
+    min-height: calc(100vh - 52px);
+    overflow: visible;
+  }
+}
+
+@media (max-width: 900px) {
+  .quantora-terminal .stock-heading-main {
+    gap: 8px;
+  }
+
+  .quantora-terminal .stock-range {
+    display: none;
+  }
+
+  .quantora-terminal .stock-header-controls {
+    gap: 4px;
+  }
+
+  .quantora-terminal .stock-header-controls .study-evaluate,
+  .quantora-terminal .stock-header-controls .auto-toggle {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+}
+
+/* Keep watchlist quick actions in-flow so they never cover quotes. */
+.quantora-terminal .watchlist {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
+  scroll-behavior: smooth;
+}
+
+.quantora-terminal .watch-row {
+  height: auto;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px 10px 5px;
+  position: relative;
+}
+
+.quantora-terminal .watch-row-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.quantora-terminal .watch-symbol {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  white-space: nowrap;
+}
+
+.quantora-terminal .watch-symbol > span {
+  margin-left: 6px;
+  color: var(--kite-muted);
+  font-size: 10px;
+}
+
+.quantora-terminal .watch-quote {
+  min-width: max-content;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  line-height: 1.25;
+}
+
+.quantora-terminal .watch-quote b {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .watch-quote span {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .watch-row > div:nth-child(2) {
+  position: static;
+  right: auto;
+  display: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+}
+
+.quantora-terminal .watch-row:hover > div:nth-child(2),
+.quantora-terminal .watch-row.selected > div:nth-child(2),
+.quantora-terminal .watch-row:focus-within > div:nth-child(2) {
+  display: flex;
+}
+
+.quantora-terminal .watch-row:hover > div:last-child,
+.quantora-terminal .watch-row:focus-within > div:last-child {
+  visibility: visible;
+}
+
+.quantora-terminal .row-actions button {
+  min-width: 24px;
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+.quantora-terminal .chart-tick-status {
+  margin-left: auto;
+  color: var(--kite-green);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.quantora-terminal .terminal-toast.error {
+  background: #1e1b1b;
+  border: 1px solid #df514c;
+  color: #fca5a5;
+}
+
+.pnl-neutral {
+  color: #94a3b8 !important;
+}
+
+.quantora-terminal .equity-strip {
+  height: auto;
+  min-height: 48px;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0;
+  padding: 4px 8px;
+}
+
+.quantora-terminal .equity-strip span {
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: center;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 8px;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.quantora-terminal .equity-strip b {
+  max-width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  overflow: visible;
+  font-size: 10px;
+  text-overflow: clip;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .equity-strip b small {
+  color: #94a3b8;
+  font-size: 8px;
+  font-weight: 500;
+}
+
+.quantora-terminal .portfolio-card-header {
+  align-items: center;
+  gap: 14px;
+}
+
+.quantora-terminal .portfolio-card-identity,
+.quantora-terminal .portfolio-total-pnl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quantora-terminal .portfolio-card-identity span,
+.quantora-terminal .portfolio-total-pnl > span,
+.quantora-terminal .portfolio-total-pnl small {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.quantora-terminal .portfolio-total-pnl {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal .portfolio-total-pnl b {
+  font-size: 14px;
+}
+
+.quantora-terminal .portfolio-summary {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quantora-terminal .portfolio-summary b {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .quantora-terminal .equity-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .quantora-terminal .equity-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 6px;
+  }
+
+  .quantora-terminal .portfolio-card-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .quantora-terminal .portfolio-total-pnl {
+    margin-left: 0;
   }
 }

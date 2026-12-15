@@ -32,11 +32,11 @@ async function show(req, res, next) {
 
 async function history(req, res, next) {
   try {
-    const { symbol, market, limit } = req.query;
+    const { symbol, market, limit, interval } = req.query;
     if (!symbol) {
       return res.status(400).json({ error: 'symbol query parameter is required' });
     }
-    const bars = await getHistoricalBars(symbol, market, limit);
+    const bars = await getHistoricalBars(symbol, market, interval || '15m', limit || 120);
     return res.status(200).json({ symbol: String(symbol).toUpperCase(), market, bars });
   } catch (err) {
     return next(err);

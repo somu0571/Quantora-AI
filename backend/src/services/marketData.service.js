@@ -13,19 +13,18 @@ const SEARCH_TTL_MS = 30000;
 
 const DEFAULT_WATCHLIST = {
   IN: [
-    { symbol: 'RELIANCE', yahooSymbol: 'RELIANCE.NS', name: 'Reliance Industries Ltd', price: 2945.5, currency: 'INR', exchange: 'NSE' },
-    { symbol: 'INFY', yahooSymbol: 'INFY.NS', name: 'Infosys Ltd', price: 1840.8, currency: 'INR', exchange: 'NSE' },
-    { symbol: 'TCS', yahooSymbol: 'TCS.NS', name: 'Tata Consultancy Services', price: 4120.0, currency: 'INR', exchange: 'NSE' },
-    { symbol: 'HDFCBANK', yahooSymbol: 'HDFCBANK.NS', name: 'HDFC Bank Ltd', price: 1685.25, currency: 'INR', exchange: 'NSE' },
-    { symbol: 'ICICIBANK', yahooSymbol: 'ICICIBANK.NS', name: 'ICICI Bank Ltd', price: 1290.4, currency: 'INR', exchange: 'NSE' },
-  ],
+    'RELIANCE','TCS','HDFCBANK','INFY','ICICIBANK','BHARTIARTL','SBIN','LT','ITC','HINDUNILVR',
+    'BAJFINANCE','HCLTECH','MARUTI','SUNPHARMA','TATAMOTORS','AXISBANK','KOTAKBANK','NTPC','TITAN','WIPRO',
+    'ADANIENT','ULTRACEMCO','ASIANPAINT','POWERGRID','TATASTEEL','BAJAJFINSV','M&M','TECHM'
+  ].map((symbol) => ({
+    symbol, yahooSymbol: `${symbol}.NS`, name: symbol, price: 500, currency: 'INR', exchange: 'NSE',
+  })),
   US: [
-    { symbol: 'AAPL', yahooSymbol: 'AAPL', name: 'Apple Inc.', price: 228.5, currency: 'USD', exchange: 'NASDAQ' },
-    { symbol: 'MSFT', yahooSymbol: 'MSFT', name: 'Microsoft Corp.', price: 432.1, currency: 'USD', exchange: 'NASDAQ' },
-    { symbol: 'NVDA', yahooSymbol: 'NVDA', name: 'NVIDIA Corp.', price: 138.75, currency: 'USD', exchange: 'NASDAQ' },
-    { symbol: 'TSLA', yahooSymbol: 'TSLA', name: 'Tesla Inc.', price: 254.2, currency: 'USD', exchange: 'NASDAQ' },
-    { symbol: 'GOOGL', yahooSymbol: 'GOOGL', name: 'Alphabet Inc.', price: 176.4, currency: 'USD', exchange: 'NASDAQ' },
-  ],
+    'AAPL','MSFT','NVDA','AMZN','GOOGL','META','TSLA','BRK-B','AVGO','JPM','LLY','V','WMT','MA','XOM','UNH',
+    'ORCL','COST','HD','PG','NFLX','AMD','CRM','INTC','UBER','COIN'
+  ].map((symbol) => ({
+    symbol, yahooSymbol: symbol, name: symbol, price: 100, currency: 'USD', exchange: 'NASDAQ',
+  })),
 };
 
 const quoteCache = new Map();
@@ -247,29 +246,14 @@ async function getRealQuote(symbol, market) {
   return fallback;
 }
 
-function formatBarTimestamp(dateVal, isIntraday) {
-  const d = new Date(dateVal);
-  if (Number.isNaN(d.getTime())) return '';
-  if (isIntraday) {
-    return d.toLocaleTimeString([], {
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  }
-  return d.toLocaleDateString([], {
-    month: 'short',
-    day: '2-digit',
-  });
-}
-
-async function getHistoricalBars(symbol, market, limit = 40) {
+async function getHistoricalBars(symbol, market, interval = '15m', limit = 120) {
   const resolvedMarket = normalizeMarket(market, symbol);
   const yahooSymbol = toYahooSymbol(symbol, resolvedMarket);
   const safeLimit = Math.max(5, Math.min(Number(limit) || 40, 200));
+  const safeInterval = ['1m', '5m', '15m', '1h', '1d'].includes(interval) ? interval : '15m';
   if (!yahooSymbol) return [];
 
-  const cacheKey = `${yahooSymbol}:${safeLimit}`;
+  const cacheKey = `${yahooSymbol}:${safeInterval}:${safeLimit}`;
   const now = Date.now();
   const cached = historyCache.get(cacheKey);
   if (cached && now - cached.fetchedAt < HISTORY_TTL_MS) {
@@ -277,22 +261,34 @@ async function getHistoricalBars(symbol, market, limit = 40) {
   }
 
   const period2 = new Date();
-  const period1 = new Date(period2.getTime() - 5 * 24 * 60 * 60 * 1000);
+  const lookback = {
+    '1m': 1,
+    '5m': 5,
+    '15m': 5,
+    '1h': 30,
+    '1d': 183,
+  }[safeInterval];
+  const period1 = new Date(period2.getTime() - lookback * 24 * 60 * 60 * 1000);
 
   let bars = [];
   try {
     const chartRes = await yf.chart(yahooSymbol, {
       period1,
       period2,
-      interval: '15m',
+      interval: safeInterval,
     });
 
     const quotes = Array.isArray(chartRes?.quotes) ? chartRes.quotes : [];
     bars = quotes
-      .filter((bar) => numOrNull(bar.close) !== null)
+      .filter((bar) => bar.date && numOrNull(bar.open) !== null && numOrNull(bar.high) !== null &&
+        numOrNull(bar.low) !== null && numOrNull(bar.close) !== null)
       .map((bar) => ({
-        time: formatBarTimestamp(bar.date, true),
-        price: Number(Number(bar.close).toFixed(2)),
+        time: Math.floor(new Date(bar.date).getTime() / 1000),
+        open: Number(Number(bar.open).toFixed(2)),
+        high: Number(Number(bar.high).toFixed(2)),
+        low: Number(Number(bar.low).toFixed(2)),
+        close: Number(Number(bar.close).toFixed(2)),
+        volume: numOrZero(bar.volume),
       }))
       .slice(-safeLimit);
   } catch (err) {
@@ -309,10 +305,15 @@ async function getHistoricalBars(symbol, market, limit = 40) {
       });
       const quotes = Array.isArray(dailyRes?.quotes) ? dailyRes.quotes : [];
       bars = quotes
-        .filter((bar) => numOrNull(bar.close) !== null)
+        .filter((bar) => bar.date && numOrNull(bar.open) !== null && numOrNull(bar.high) !== null &&
+          numOrNull(bar.low) !== null && numOrNull(bar.close) !== null)
         .map((bar) => ({
-          time: formatBarTimestamp(bar.date, false),
-          price: Number(Number(bar.close).toFixed(2)),
+          time: Math.floor(new Date(bar.date).getTime() / 1000),
+          open: Number(Number(bar.open).toFixed(2)),
+          high: Number(Number(bar.high).toFixed(2)),
+          low: Number(Number(bar.low).toFixed(2)),
+          close: Number(Number(bar.close).toFixed(2)),
+          volume: numOrZero(bar.volume),
         }))
         .slice(-safeLimit);
     } catch (err) {

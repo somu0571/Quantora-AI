@@ -9,5 +9,6 @@ router.use(authenticate);
 router.get('/portfolios', paperController.getPortfolios);
 router.post('/orders', paperController.placeOrder);
 router.get('/orders', paperController.listOrders);
+router.get('/stats/setup-tags', paperController.getSetupTagStats);
 
 module.exports = router;

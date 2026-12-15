@@ -1,1441 +1,1251 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import {
-  fetchQuotes,
-  fetchQuoteBySymbol,
-  fetchSymbolHistory,
-  fetchCompanyOverview,
-  searchMarketSymbols,
-} from '../services/market.service';
-import {
-  fetchPaperPortfolios,
-  placePaperOrder,
-  fetchPaperOrders,
-} from '../services/paperTrading.service';
-import { formatMoney } from '../utils/currency';
+import { fetchQuotes, fetchSymbolHistory, fetchCompanyOverview, searchMarketSymbols } from '../services/market.service';
+import { fetchPaperPortfolios, placePaperOrder, fetchPaperOrders } from '../services/paperTrading.service';
 import LivePriceChart from '../components/LivePriceChart';
+import Navbar from '../components/Navbar';
+import { isUnauthorizedError } from '../services/api';
+import { formatMoney, pnlColorClass } from '../utils/currency';
 
-const WS_URL = 'ws://localhost:4000/ws/market';
-const AI_SIGNAL_URL = 'http://127.0.0.1:8000/api/v1/signals/evaluate';
-const MAX_TICKS_PER_SYMBOL = 60;
-const CURRENCY_SYMBOLS = { INR: '₹', USD: '$' };
+const AI_BASE = import.meta.env.VITE_AI_URL || 'http://127.0.0.1:8000';
+const WS_BASE = (import.meta.env.VITE_WS_URL || 'ws://localhost:4000').replace(/\/$/, '');
+const AI_OFFLINE_MESSAGE = 'AI Engine offline — run: python -m uvicorn app.main:app --reload --port 8000';
 
-function formatCompactMoney(value, currency = 'USD') {
-  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
-  const num = Number(value);
-  const sym = CURRENCY_SYMBOLS[currency] || '$';
-  if (currency === 'INR') {
-    const abs = Math.abs(num);
-    if (abs >= 1e12) return `${sym}${(num / 1e12).toFixed(2)}L Cr`;
-    if (abs >= 1e7) return `${sym}${(num / 1e7).toFixed(2)} Cr`;
-    if (abs >= 1e5) return `${sym}${(num / 1e5).toFixed(2)} L`;
-    return formatMoney(num, currency);
-  }
-  const abs = Math.abs(num);
-  if (abs >= 1e12) return `${sym}${(num / 1e12).toFixed(2)}T`;
-  if (abs >= 1e9) return `${sym}${(num / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `${sym}${(num / 1e6).toFixed(2)}M`;
-  return formatMoney(num, currency);
+function getTimestamp() {
+  return new Date().toLocaleTimeString('en-GB', { hour12: false });
 }
 
-function formatCompactVolume(value) {
-  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
-  const num = Number(value);
-  if (num >= 1e9) return `${(num / 1e9).toFixed(2)}B`;
-  if (num >= 1e6) return `${(num / 1e6).toFixed(2)}M`;
-  if (num >= 1e3) return `${(num / 1e3).toFixed(1)}K`;
-  return String(num);
+function getLocalDateKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-function formatRatio(value, digits = 2) {
-  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
-  return Number(value).toFixed(digits);
+function getCurrency(market) {
+  return market === 'IN' ? 'INR' : 'USD';
 }
 
-function formatPct(value, isRatio = false) {
-  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
-  const pct = isRatio ? Number(value) * 100 : Number(value);
-  return `${pct.toFixed(2)}%`;
+function quoteToPrices(bars) {
+  return bars
+    .map((bar) => Number(bar.close))
+    .filter((close) => Number.isFinite(close) && close > 0);
 }
 
 export default function TradingPage() {
-  const { user, isAuthenticated, login, register, logout } = useAuth();
-
-  // Auth form state
-  const [authMode, setAuthMode] = useState('login');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('trader@quantora.ai');
-  const [password, setPassword] = useState('password123');
-  const [authError, setAuthError] = useState('');
-  const [authSubmitting, setAuthSubmitting] = useState(false);
-
-  // Market & Watchlist state
+  const { logout } = useAuth();
   const [market, setMarket] = useState('IN');
-  const [quotes, setQuotes] = useState([]);
-  const [customSymbols, setCustomSymbols] = useState({ IN: [], US: [] });
-  const [portfolios, setPortfolios] = useState([]);
-  const [selectedPortfolioId, setSelectedPortfolioId] = useState('');
-  const [orders, setOrders] = useState([]);
-  const [wsStatus, setWsStatus] = useState('connecting');
-  const [priceHistory, setPriceHistory] = useState({});
-  const [historyLoading, setHistoryLoading] = useState(false);
-
-  // Symbol Search state
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [searching, setSearching] = useState(false);
-
-  // Bottom tabs & Company fundamentals state
-  const [activeTab, setActiveTab] = useState('positions');
-  const [companyOverview, setCompanyOverview] = useState(null);
-  const [companyLoading, setCompanyLoading] = useState(false);
-
-  // AI Signal state
-  const [aiSignal, setAiSignal] = useState(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState('');
-
-  // Order ticket state
   const [symbol, setSymbol] = useState('RELIANCE');
+  const [symbolLoadNonce, setSymbolLoadNonce] = useState(0);
+  const [quotes, setQuotes] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [interval, setIntervalName] = useState('15m');
+  const [company, setCompany] = useState(null);
+  const [portfolios, setPortfolios] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [side, setSide] = useState('BUY');
   const [orderType, setOrderType] = useState('MARKET');
   const [quantity, setQuantity] = useState('10');
-  const [limitPrice, setLimitPrice] = useState('');
-
-  const [statusMessage, setStatusMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [price, setPrice] = useState('');
+  const [riskPercent, setRiskPercent] = useState(1);
+  const [stopLoss, setStopLoss] = useState('');
+  const [target, setTarget] = useState('');
+  const [setupTag, setSetupTag] = useState('Manual');
+  const [search, setSearch] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [tab, setTab] = useState('positions');
+  const [ai, setAi] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiWhyOpen, setAiWhyOpen] = useState(false);
+  const [confluence, setConfluence] = useState([]);
+  const [confluenceLoading, setConfluenceLoading] = useState(false);
+  const [screenerResults, setScreenerResults] = useState([]);
+  const [screenerFilter, setScreenerFilter] = useState('all');
+  const [screenerSort, setScreenerSort] = useState({ key: 'symbol', direction: 'asc' });
+  const [screenerLoading, setScreenerLoading] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [autoTrade, setAutoTrade] = useState(false);
+  const [autoScope, setAutoScope] = useState('active');
+  const [minConfidence, setMinConfidence] = useState(65);
+  const [orderQuantity, setOrderQuantity] = useState(5);
+  const [riskSizedQuantity, setRiskSizedQuantity] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(45);
+  const [maxPositions, setMaxPositions] = useState(5);
+  const [dailyLossPercent, setDailyLossPercent] = useState(2);
+  const [allowShort, setAllowShort] = useState(false);
+  const [scanCountdown, setScanCountdown] = useState(15);
+  const [autoLog, setAutoLog] = useState([]);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState('');
+  const [commandMarket, setCommandMarket] = useState('IN');
+  const [commandResults, setCommandResults] = useState([]);
+  const [commandError, setCommandError] = useState('');
+  const [tick, setTick] = useState(null);
+  const [feedStatus, setFeedStatus] = useState('connecting');
   const [placingOrder, setPlacingOrder] = useState(false);
-
-  const marketRef = useRef(market);
-  const customSymbolsRef = useRef(customSymbols);
   const socketRef = useRef(null);
-  const companyCacheRef = useRef(new Map());
-  const qtyInputRef = useRef(null);
+  const scanCountdownRef = useRef(15);
+  const autoScanInProgressRef = useRef(false);
+  const autoScanRef = useRef(null);
+  const cooldownsRef = useRef(new Map());
+  const autoDayStartsRef = useRef(new Map());
+  const ordersLoadedRef = useRef(false);
+  const initialOrdersSeenRef = useRef(false);
+  const bracketExitSeenRef = useRef(new Set());
+  const commandInputRef = useRef(null);
+  const lastExternalPriceRef = useRef(null);
 
-  useEffect(() => {
-    marketRef.current = market;
-  }, [market]);
+  const activePortfolio = portfolios.find((portfolio) => portfolio.market === market) || null;
+  const activeCashBalance = Number(activePortfolio?.cashBalance) || 0;
+  const activeQuote = quotes.find((quote) => quote.symbol === symbol) || null;
+  const currency = getCurrency(market);
+  const currencySymbol = currency === 'INR' ? '₹' : '$';
+  const positions = activePortfolio?.positions || [];
+  const activePosition = positions.find((position) => position.symbol === symbol);
+  const orderEntryPrice = Number(price || activeQuote?.price) || 0;
+  const selectedStopLoss = Number(stopLoss || ai?.suggestedStopLoss) || 0;
+  const selectedTarget = Number(target || ai?.suggestedTarget) || 0;
+  const riskPerShare = (selectedStopLoss > 0 ? Math.abs(orderEntryPrice - selectedStopLoss) : 0) || Number(ai?.atr) || 0;
+  const estimatedRisk = riskPerShare * (Number(quantity) || 0);
+  const rewardRisk = riskPerShare > 0 && selectedTarget > 0
+    ? Math.abs(selectedTarget - orderEntryPrice) / riskPerShare
+    : null;
 
-  useEffect(() => {
-    customSymbolsRef.current = customSymbols;
-  }, [customSymbols]);
-
-  const activePortfolio =
-    portfolios.find((p) => (p._id || p.id) === selectedPortfolioId) || portfolios[0] || null;
-
-  const activeQuote = quotes.find((q) => q.symbol === symbol) || null;
-  const currency = activePortfolio?.currency || (market === 'IN' ? 'INR' : 'USD');
-  const currencySymbol = CURRENCY_SYMBOLS[currency] || '$';
-
-  const appendTicksToHistory = useCallback((quoteList, ts) => {
-    if (!Array.isArray(quoteList) || quoteList.length === 0) return;
-    const label = new Date(ts || Date.now()).toLocaleTimeString([], {
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    setPriceHistory((prev) => {
-      const next = { ...prev };
-      for (const q of quoteList) {
-        const numericPrice = Number(q.price);
-        if (!q.symbol || Number.isNaN(numericPrice)) continue;
-        const existing = next[q.symbol] || [];
-        const last = existing[existing.length - 1];
-        if (last && last.time === label && Number(last.price) === numericPrice) {
-          continue;
-        }
-        next[q.symbol] = [...existing, { time: label, price: numericPrice }].slice(
-          -MAX_TICKS_PER_SYMBOL
-        );
-      }
-      return next;
-    });
+  const notify = useCallback((message, type = 'success') => {
+    setToast({ message, type });
   }, []);
-
-  const selectSymbol = useCallback((nextSymbol) => {
-    setSymbol(nextSymbol);
-    setAiSignal(null);
-    setAiError('');
-  }, []);
-
-  const loadMarketData = useCallback(async () => {
-    try {
-      const extra = customSymbolsRef.current[market] || [];
-      const list = await fetchQuotes(market, extra);
-      setQuotes(list);
-      if (list.length > 0 && !list.some((q) => q.symbol === symbol)) {
-        selectSymbol(list[0].symbol);
-      }
-    } catch (err) {
-      setErrorMessage(err.message);
-    }
-  }, [market, symbol, selectSymbol]);
 
   const loadTradingData = useCallback(async () => {
-    if (!isAuthenticated) return;
     try {
-      const pList = await fetchPaperPortfolios();
-      setPortfolios(pList);
-
-      const matchingPortfolio =
-        pList.find((p) => p.market === market) || pList[0] || null;
-      const activeId = matchingPortfolio ? matchingPortfolio._id || matchingPortfolio.id : '';
-      setSelectedPortfolioId(activeId);
-
-      const oList = await fetchPaperOrders(activeId);
-      setOrders(oList);
-    } catch (err) {
-      setErrorMessage(err.message);
+      const [nextPortfolios, nextOrders] = await Promise.all([
+        fetchPaperPortfolios(),
+        fetchPaperOrders(),
+      ]);
+      setPortfolios(nextPortfolios);
+      setOrders(nextOrders);
+      ordersLoadedRef.current = true;
+    } catch (error) {
+      if (isUnauthorizedError(error)) return;
+      notify(error.message || 'Unable to refresh your paper trading account.', 'error');
     }
-  }, [isAuthenticated, market]);
+  }, [notify]);
 
   useEffect(() => {
-    const id = setTimeout(() => {
-      loadMarketData();
-    }, 0);
-    return () => clearTimeout(id);
-  }, [loadMarketData]);
-
-  useEffect(() => {
-    const id = setTimeout(() => {
-      loadTradingData();
-    }, 0);
-    return () => clearTimeout(id);
+    const timer = window.setTimeout(loadTradingData, 0);
+    return () => window.clearTimeout(timer);
   }, [loadTradingData]);
 
-  // Load real Yahoo Finance intraday bars & company fundamentals on symbol/market change
   useEffect(() => {
-    if (!symbol) return undefined;
-    let cancelled = false;
-
-    Promise.resolve().then(() => {
-      if (cancelled) return;
-      setHistoryLoading(true);
-    });
-
-    fetchSymbolHistory(symbol, market, 40)
-      .then((bars) => {
-        if (cancelled) return;
-        if (Array.isArray(bars) && bars.length > 0) {
-          setPriceHistory((prev) => ({
-            ...prev,
-            [symbol]: bars.slice(-MAX_TICKS_PER_SYMBOL),
-          }));
-        }
-      })
-      .catch(() => {
-        // Keep existing buffered ticks if history endpoint fails temporarily
-      })
-      .finally(() => {
-        if (!cancelled) setHistoryLoading(false);
+    if (!ordersLoadedRef.current) return;
+    if (!initialOrdersSeenRef.current) {
+      orders.forEach((order) => {
+        if (order.exitReason && order._id) bracketExitSeenRef.current.add(order._id);
       });
-
-    const cacheKey = `${market}:${symbol}`;
-    const cachedCompany = companyCacheRef.current.get(cacheKey);
-    if (cachedCompany && Date.now() - cachedCompany.ts < 60000) {
-      Promise.resolve().then(() => {
-        if (cancelled) return;
-        setCompanyOverview(cachedCompany.data);
-        setCompanyLoading(false);
-      });
-    } else {
-      Promise.resolve().then(() => {
-        if (!cancelled) setCompanyLoading(true);
-      });
-      fetchCompanyOverview(symbol, market)
-        .then((overview) => {
-          if (cancelled) return;
-          companyCacheRef.current.set(cacheKey, { data: overview, ts: Date.now() });
-          setCompanyOverview(overview);
-        })
-        .catch(() => {
-          if (!cancelled) setCompanyOverview(null);
-        })
-        .finally(() => {
-          if (!cancelled) setCompanyLoading(false);
-        });
+      initialOrdersSeenRef.current = true;
+      return;
     }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [symbol, market]);
-
-  // Debounced symbol search
-  useEffect(() => {
-    const trimmed = searchQuery.trim();
-    if (!trimmed) return undefined;
-
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      setSearching(true);
-      try {
-        const results = await searchMarketSymbols(trimmed, market);
-        if (!cancelled) setSearchResults(results);
-      } catch {
-        if (!cancelled) setSearchResults([]);
-      } finally {
-        if (!cancelled) setSearching(false);
-      }
-    }, 260);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [searchQuery, market]);
-
-  // Live WebSocket stream for real Yahoo Finance quotes and position P&L
-  useEffect(() => {
-    if (!isAuthenticated) return undefined;
-
-    let socket;
-    let reconnectTimer;
-    let disposed = false;
-
-    function connect() {
-      if (disposed) return;
-      setWsStatus('connecting');
-      socket = new WebSocket(WS_URL);
-      socketRef.current = socket;
-
-      socket.onopen = () => {
-        if (disposed) return;
-        setWsStatus('live');
-        for (const m of ['IN', 'US']) {
-          const syms = customSymbolsRef.current[m] || [];
-          if (syms.length > 0) {
-            socket.send(JSON.stringify({ type: 'subscribe', market: m, symbols: syms }));
-          }
-        }
-      };
-
-      socket.onmessage = (event) => {
-        if (disposed) return;
-        try {
-          const msg = JSON.parse(event.data);
-          if (msg.type !== 'ticks' || !msg.quotes) return;
-
-          const activeQuotes = msg.quotes[marketRef.current] || [];
-          const allQuotes = [
-            ...(msg.quotes.IN || []),
-            ...(msg.quotes.US || []),
-          ];
-
-          if (activeQuotes.length > 0) {
-            setQuotes((prevQuotes) => {
-              const incomingMap = new Map(activeQuotes.map((q) => [q.symbol, q]));
-              const merged = activeQuotes.slice();
-              for (const existing of prevQuotes) {
-                if (!incomingMap.has(existing.symbol)) {
-                  merged.push(existing);
-                }
-              }
-              return merged;
-            });
-            appendTicksToHistory(activeQuotes, msg.ts);
-          }
-
-          if (allQuotes.length > 0) {
-            const priceMap = new Map(
-              allQuotes.map((q) => [q.symbol, Number(q.price)])
-            );
-
-            setPortfolios((prevPortfolios) =>
-              prevPortfolios.map((p) => {
-                if (!Array.isArray(p.positions) || p.positions.length === 0) {
-                  return p;
-                }
-                const updatedPositions = p.positions.map((pos) => {
-                  const ltp = priceMap.get(pos.symbol);
-                  if (typeof ltp !== 'number' || Number.isNaN(ltp)) return pos;
-                  const qty = Number(pos.quantity) || 0;
-                  const avgBuy = Number(pos.avgBuyPrice) || 0;
-                  const marketValue = ltp * qty;
-                  const unrealizedPnl = (ltp - avgBuy) * qty;
-                  return {
-                    ...pos,
-                    currentPrice: ltp,
-                    marketValue,
-                    unrealizedPnl,
-                  };
-                });
-                const positionsValue = updatedPositions.reduce(
-                  (sum, item) => sum + (Number(item.marketValue) || 0),
-                  0
-                );
-                return {
-                  ...p,
-                  positions: updatedPositions,
-                  positionsValue,
-                  totalEquity: Number(p.cashBalance || 0) + positionsValue,
-                };
-              })
-            );
-          }
-        } catch {
-          // Ignore malformed WS frames
-        }
-      };
-
-      socket.onclose = () => {
-        if (disposed) return;
-        setWsStatus('disconnected');
-        reconnectTimer = setTimeout(connect, 2500);
-      };
-
-      socket.onerror = () => {
-        if (!disposed) setWsStatus('disconnected');
-      };
-    }
-
-    connect();
-
-    return () => {
-      disposed = true;
-      socketRef.current = null;
-      clearTimeout(reconnectTimer);
-      if (socket && socket.readyState <= 1) {
-        socket.close();
-      }
-    };
-  }, [isAuthenticated, appendTicksToHistory]);
-
-  async function handleSelectSearchResult(item) {
-    const targetSym = item.symbol;
-    setSearchQuery('');
-    setSearchResults([]);
-
-    setCustomSymbols((prev) => {
-      const existing = prev[market] || [];
-      if (existing.includes(targetSym)) return prev;
-      return { ...prev, [market]: [...existing, targetSym] };
+    orders.forEach((order) => {
+      if (!order.exitReason || !order._id || bracketExitSeenRef.current.has(order._id)) return;
+      bracketExitSeenRef.current.add(order._id);
+      const orderCurrency = getCurrency(order.market);
+      const reason = order.exitReason === 'SL_HIT' ? 'Stop-Loss hit' : 'Target hit';
+      notify(`${reason} (${order.exitReason}) on ${order.symbol} at ${formatMoney(order.filledPrice, orderCurrency)}.`, 'success');
     });
+  }, [orders, notify]);
 
-    if (socketRef.current && socketRef.current.readyState === 1) {
-      socketRef.current.send(
-        JSON.stringify({ type: 'subscribe', market, symbols: [targetSym] })
+  useEffect(() => {
+    const hasBracketPosition = portfolios.some((portfolio) => (
+      portfolio.positions || []
+    ).some((position) => position.stopLoss != null || position.target != null));
+    if (!autoTrade && !hasBracketPosition) return undefined;
+    const timer = window.setInterval(loadTradingData, 4000);
+    return () => window.clearInterval(timer);
+  }, [autoTrade, loadTradingData, portfolios]);
+
+  useEffect(() => {
+    if (!activePortfolio) return;
+    const dayKey = `${market}:${getLocalDateKey()}`;
+    if (!autoDayStartsRef.current.has(dayKey)) {
+      autoDayStartsRef.current.set(
+        dayKey,
+        Number(activePortfolio.totalEquity) || Number(activePortfolio.cashBalance) || 0
       );
     }
+  }, [activePortfolio, market]);
 
-    try {
-      const quote = await fetchQuoteBySymbol(item.yahooSymbol || targetSym, market);
-      if (quote) {
-        setQuotes((prev) => {
-          const filtered = prev.filter((q) => q.symbol !== quote.symbol);
-          return [quote, ...filtered];
+  useEffect(() => {
+    let active = true;
+    const refreshQuotes = () => {
+      fetchQuotes(market)
+        .then((nextQuotes) => {
+          if (active) setQuotes(nextQuotes);
+        })
+        .catch((error) => {
+          if (active) notify(error.message || 'Market quotes are unavailable.', 'error');
         });
-      }
-    } catch (err) {
-      setErrorMessage(err.message);
-    }
+    };
+    refreshQuotes();
+    const timer = window.setInterval(refreshQuotes, 10000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [market, notify]);
 
-    selectSymbol(targetSym);
-  }
-
-  async function handleFetchAiSignal(targetSymbol = symbol) {
-    setAiError('');
-    setAiLoading(true);
-
-    try {
-      let series = (priceHistory[targetSymbol] || [])
-        .map((pt) => Number(pt.price))
-        .filter((n) => !Number.isNaN(n));
-
-      if (series.length < 2) {
-        const bars = await fetchSymbolHistory(targetSymbol, market, 40);
-        if (Array.isArray(bars) && bars.length > 0) {
-          setPriceHistory((prev) => ({
-            ...prev,
-            [targetSymbol]: bars.slice(-MAX_TICKS_PER_SYMBOL),
-          }));
-          series = bars.map((pt) => Number(pt.price)).filter((n) => !Number.isNaN(n));
+  useEffect(() => {
+    let active = true;
+    const loadSymbolData = async () => {
+      try {
+        const [bars, overview] = await Promise.all([
+          fetchSymbolHistory(symbol, market, 120, interval),
+          fetchCompanyOverview(symbol, market),
+        ]);
+        if (!active) return;
+        setHistory(bars);
+        setCompany(overview);
+      } catch (error) {
+        if (active) {
+          setHistory([]);
+          setCompany(null);
+          notify(error.message || `Unable to load ${symbol} market data.`, 'error');
         }
       }
+    };
+    const timer = window.setTimeout(loadSymbolData, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [symbol, market, interval, notify, symbolLoadNonce]);
 
-      const targetQuote = quotes.find((q) => q.symbol === targetSymbol);
-      const fallbackPrice = Number(targetQuote?.price);
-      const prices =
-        series.length >= 2
-          ? series
-          : !Number.isNaN(fallbackPrice)
-            ? [fallbackPrice, fallbackPrice]
-            : [];
-
-      if (prices.length < 2) {
-        throw new Error('Need at least 2 price points to evaluate a signal.');
+  useEffect(() => {
+    const socket = new WebSocket(`${WS_BASE}/ws/market`);
+    socketRef.current = socket;
+    socket.onopen = () => {
+      lastExternalPriceRef.current = null;
+      setFeedStatus('live');
+      socket.send(JSON.stringify({ type: 'subscribe', market, symbols: [symbol] }));
+    };
+    socket.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload.type !== 'ticks') return;
+        const list = payload.quotes?.[market] || [];
+        if (list.length) setQuotes(list);
+        const quote = list.find((item) => item.symbol === symbol);
+        if (quote) {
+          const currentPrice = Number(quote.price);
+          const previousPrice = Number(lastExternalPriceRef.current);
+          const direction = Number.isFinite(previousPrice)
+            ? Math.sign(currentPrice - previousPrice)
+            : 0;
+          lastExternalPriceRef.current = currentPrice;
+          setTick({ ...quote, symbol, market, direction, ts: payload.ts });
+        }
+        setFeedStatus('live');
+      } catch {
+        setTick(null);
+        setFeedStatus('connecting');
       }
+    };
+    socket.onerror = () => {
+      setTick(null);
+      setFeedStatus('connecting');
+    };
+    socket.onclose = () => {
+      setTick(null);
+      setFeedStatus('connecting');
+    };
+    return () => {
+      socket.close();
+      socketRef.current = null;
+    };
+  }, [market, symbol]);
 
-      const res = await fetch(AI_SIGNAL_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          symbol: targetSymbol,
-          market,
-          prices,
-        }),
-      });
+  useEffect(() => {
+    if (!search.trim()) return undefined;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      searchMarketSymbols(search, market)
+        .then((results) => { if (active) setSearchResults(results); })
+        .catch(() => { if (active) setSearchResults([]); });
+    }, 300);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [search, market]);
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || `AI service returned ${res.status}`);
-      }
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
-      const data = await res.json();
-      setAiSignal(data);
-    } catch (err) {
-      setAiError(err.message);
+  const evaluateSymbol = useCallback(async (targetSymbol, targetMarket, bars, availableCash) => {
+    const prices = quoteToPrices(bars);
+    if (prices.length < 2) throw new Error(`Not enough historical prices to evaluate ${targetSymbol}.`);
+    const response = await fetch(`${AI_BASE}/api/v1/signals/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        symbol: targetSymbol,
+        market: targetMarket,
+        prices,
+        availableCash: Number(availableCash) || 0,
+        riskPercent: 1.0,
+      }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      const detail = body.detail || body.error || '';
+      throw new Error(detail ? `${AI_OFFLINE_MESSAGE} (${detail})` : AI_OFFLINE_MESSAGE);
+    }
+    return response.json();
+  }, []);
+
+  const receiveAiResult = useCallback((result) => {
+    setAi(result);
+    setAiWhyOpen(false);
+    if (result?.signal === 'BUY') {
+      if (result.suggestedStopLoss != null) setStopLoss(String(result.suggestedStopLoss));
+      if (result.suggestedTarget != null) setTarget(String(result.suggestedTarget));
+    } else {
+      setStopLoss('');
+      setTarget('');
+    }
+  }, []);
+
+  const evaluateConfluence = useCallback(async (targetSymbol, targetMarket, availableCash) => {
+    const timeframes = ['1m', '5m', '15m', '1h'];
+    setConfluenceLoading(true);
+    try {
+      const results = await Promise.all(timeframes.map(async (timeframe) => {
+        try {
+          const bars = await fetchSymbolHistory(targetSymbol, targetMarket, 80, timeframe);
+          if (quoteToPrices(bars).length < 5) return { timeframe, signal: 'N/A' };
+          const result = await evaluateSymbol(targetSymbol, targetMarket, bars, availableCash);
+          return {
+            timeframe,
+            signal: ['BUY', 'SELL'].includes(result.signal) ? result.signal : 'HOLD',
+            confidence: Math.round(Number(result.confidence || 0) * 100),
+          };
+        } catch {
+          return { timeframe, signal: 'ERR' };
+        }
+      }));
+      setConfluence(results);
+    } finally {
+      setConfluenceLoading(false);
+    }
+  }, [evaluateSymbol]);
+
+  async function evaluate() {
+    setAiLoading(true);
+    setAiError('');
+    try {
+      const result = await evaluateSymbol(symbol, market, history, activeCashBalance);
+      receiveAiResult(result);
+      await evaluateConfluence(symbol, market, activeCashBalance);
+      return result;
+    } catch (error) {
+      setAi(null);
+      const message = error instanceof TypeError ? AI_OFFLINE_MESSAGE : error.message;
+      setAiError(message || AI_OFFLINE_MESSAGE);
+      return null;
     } finally {
       setAiLoading(false);
     }
   }
 
-  function handleApplySignal() {
-    if (!aiSignal) return;
-    if (aiSignal.signal === 'BUY' || aiSignal.signal === 'SELL') {
-      setSide(aiSignal.signal);
-      setStatusMessage(`Applied ${aiSignal.signal} signal for ${aiSignal.symbol} to order ticket.`);
-    }
-  }
-
-  function handleQuickOrder(targetSymbol, targetSide, targetQty) {
-    selectSymbol(targetSymbol);
-    setSide(targetSide);
-    if (targetQty !== undefined) {
-      setQuantity(String(targetQty));
-      setOrderType('MARKET');
-    }
-    if (qtyInputRef.current) {
-      qtyInputRef.current.focus();
-    }
-  }
-
-  function handleMarketSwitch(nextMarket) {
-    if (nextMarket === market) return;
-    setMarket(nextMarket);
-    setSearchQuery('');
-    setSearchResults([]);
-    setAiSignal(null);
-    setAiError('');
-  }
-
-  async function handleAuthSubmit(e) {
-    e.preventDefault();
-    setAuthError('');
-    setAuthSubmitting(true);
-    try {
-      if (authMode === 'login') {
-        await login(email, password);
-      } else {
-        await register(name, email, password);
+  useEffect(() => {
+    if (history.length < 5) return undefined;
+    const timer = window.setTimeout(async () => {
+      setAiLoading(true);
+      setAiError('');
+      try {
+        const result = await evaluateSymbol(symbol, market, history, activeCashBalance);
+        receiveAiResult(result);
+        await evaluateConfluence(symbol, market, activeCashBalance);
+      } catch (error) {
+        setAi(null);
+        const message = error instanceof TypeError ? AI_OFFLINE_MESSAGE : error.message;
+        setAiError(message || AI_OFFLINE_MESSAGE);
+      } finally {
+        setAiLoading(false);
       }
-    } catch (err) {
-      setAuthError(err.message);
-    } finally {
-      setAuthSubmitting(false);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [history, symbol, market, activeCashBalance, evaluateSymbol, evaluateConfluence, receiveAiResult]);
+
+  useEffect(() => {
+    if (!commandOpen || commandQuery.trim().length < 1) return undefined;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      searchMarketSymbols(commandQuery.trim(), commandMarket)
+        .then((results) => {
+          if (active) {
+            setCommandResults(results);
+            setCommandError('');
+          }
+        })
+        .catch((error) => {
+          if (active) {
+            setCommandResults([]);
+            setCommandError(error.message || 'Symbol search is unavailable.');
+          }
+        });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [commandMarket, commandOpen, commandQuery]);
+
+  useEffect(() => {
+    function onKeyDown(event) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandMarket(market);
+        setCommandQuery('');
+        setCommandResults([]);
+        setCommandError('');
+        setCommandOpen((open) => !open);
+      } else if (event.key === 'Escape') {
+        setCommandOpen(false);
+        setAiWhyOpen(false);
+      }
     }
-  }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [market]);
 
-  async function handleOrderSubmit(e) {
-    e.preventDefault();
-    setStatusMessage('');
-    setErrorMessage('');
+  useEffect(() => {
+    if (!commandOpen) return undefined;
+    const timer = window.setTimeout(() => commandInputRef.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [commandOpen]);
 
-    const portfolioId = activePortfolio?._id || activePortfolio?.id;
-    if (!portfolioId) {
-      setErrorMessage('No paper portfolio available for this market.');
+  const selectSymbol = useCallback((nextSymbol) => {
+    if (nextSymbol === symbol) setSymbolLoadNonce((value) => value + 1);
+    setSymbol(nextSymbol);
+    setHistory([]);
+    setCompany(null);
+    setAi(null);
+    setConfluence([]);
+    setAiWhyOpen(false);
+    setStopLoss('');
+    setTarget('');
+    setAiError('');
+    setToast(null);
+    setTick(null);
+    lastExternalPriceRef.current = null;
+    setPrice('');
+  }, [symbol]);
+
+  const changeMarket = useCallback((nextMarket) => {
+    if (nextMarket === market) return;
+    const nextSymbol = nextMarket === 'IN' ? 'RELIANCE' : 'AAPL';
+    setMarket(nextMarket);
+    setScreenerResults([]);
+    setScreenerFilter('all');
+    selectSymbol(nextSymbol);
+  }, [market, selectSymbol]);
+
+  async function runScreener() {
+    if (!quotes.length) {
+      notify('No cached market quotes are available to screen.', 'error');
       return;
     }
+    setScreenerLoading(true);
+    setScreenerResults([]);
+    try {
+      const results = [];
+      for (let index = 0; index < quotes.length; index += 4) {
+        const batch = await Promise.all(quotes.slice(index, index + 4).map(async (quote) => {
+          try {
+            const bars = await fetchSymbolHistory(quote.symbol, market, 80, '15m');
+            const result = await evaluateSymbol(quote.symbol, market, bars, activeCashBalance);
+            const latest = Number(quote.price) || quoteToPrices(bars).slice(-1)[0] || 0;
+            const atr = Number(result.atr ?? result.indicators?.atr) || 0;
+            return {
+              symbol: quote.symbol,
+              price: latest,
+              changePercent: Number(quote.changePercent) || 0,
+              rsi14: Number(result.indicators?.rsi14) || 0,
+              atr,
+              atrRatio: latest > 0 ? atr / latest : 0,
+              regime: result.regime || '—',
+              signal: result.signal || 'HOLD',
+              confidence: Math.round(Number(result.confidence || 0) * 100),
+              result,
+            };
+          } catch (error) {
+            return {
+              symbol: quote.symbol,
+              price: Number(quote.price) || 0,
+              changePercent: Number(quote.changePercent) || 0,
+              rsi14: null,
+              atr: null,
+              atrRatio: 0,
+              regime: '—',
+              signal: 'ERR',
+              confidence: 0,
+              error: error.message || 'Evaluation failed',
+            };
+          }
+        }));
+        results.push(...batch);
+      }
+      setScreenerResults(results);
+    } finally {
+      setScreenerLoading(false);
+    }
+  }
 
+  function selectRiskSize(percent) {
+    setRiskPercent(percent);
+    const entry = Number(price || activeQuote?.price) || 0;
+    const stop = Number(stopLoss || ai?.suggestedStopLoss) || 0;
+    const riskDistance = (stop > 0 ? Math.abs(entry - stop) : 0) || Number(ai?.atr) || 0;
+    if (!entry || !riskDistance) return;
+    const suggested = Math.floor((activeCashBalance * (percent / 100)) / riskDistance);
+    const affordable = side === 'BUY' ? Math.floor(activeCashBalance / entry) : Number.POSITIVE_INFINITY;
+    const sellLimit = side === 'SELL' && !allowShort ? Math.floor(Number(activePosition?.quantity) || 0) : Number.POSITIVE_INFINITY;
+    const boundedQuantity = Math.min(suggested, affordable, sellLimit);
+    if (boundedQuantity > 0) setQuantity(String(boundedQuantity));
+  }
+
+  function selectCommandSymbol(nextSymbol) {
+    if (commandMarket !== market) changeMarket(commandMarket);
+    selectSymbol(nextSymbol);
+    setTab('positions');
+    setCommandOpen(false);
+  }
+
+  async function submitOrder() {
+    if (!activePortfolio) {
+      notify(`No ${market} paper portfolio is available for this account.`, 'error');
+      return;
+    }
+    if (side === 'BUY' && orderEntryPrice > 0
+      && ((selectedStopLoss > 0 && selectedStopLoss >= orderEntryPrice)
+        || (selectedTarget > 0 && selectedTarget <= orderEntryPrice))) {
+      notify('For a BUY position, Stop-Loss must be below entry and Target must be above entry.', 'error');
+      return;
+    }
     setPlacingOrder(true);
     try {
-      const payload = {
-        portfolioId,
+      const result = await placePaperOrder({
+        portfolioId: activePortfolio._id || activePortfolio.id,
         symbol,
         side,
         type: orderType,
         quantity: Number(quantity),
-        ...(orderType !== 'MARKET' && limitPrice ? { price: Number(limitPrice) } : {}),
-      };
-
-      const res = await placePaperOrder(payload);
-      setStatusMessage(
-        `${res.order.side} ${res.order.quantity} ${res.order.symbol} @ ${formatMoney(
-          res.order.filledPrice,
-          activePortfolio.currency
-        )} (${res.order.status})`
-      );
-
-      await Promise.all([loadTradingData(), loadMarketData()]);
-    } catch (err) {
-      setErrorMessage(err.message);
+        price: orderType === 'MARKET' ? undefined : Number(price || activeQuote?.price),
+        stopLoss: side === 'BUY' ? selectedStopLoss || undefined : undefined,
+        target: side === 'BUY' ? selectedTarget || undefined : undefined,
+        setupTag,
+      });
+      const filledPrice = result.order?.filledPrice ?? activeQuote?.price;
+      notify(`${side} ${quantity} ${symbol} filled at ${formatMoney(filledPrice, currency)}.`, 'success');
+      await loadTradingData();
+    } catch (error) {
+      if (isUnauthorizedError(error)) return;
+      notify(error.message || 'Order could not be placed.', 'error');
     } finally {
       setPlacingOrder(false);
     }
   }
 
-  if (!isAuthenticated) {
-    return (
-      <div className="quantora-terminal">
-        <div className="auth-card">
-          <h2>
-            <span className="kite-brand-mark" aria-hidden="true" />
-            Quantora Terminal Login
-          </h2>
-          <div className="auth-tabs">
-            <button
-              type="button"
-              className={authMode === 'login' ? 'is-active' : ''}
-              onClick={() => setAuthMode('login')}
-            >
-              Login
-            </button>
-            <button
-              type="button"
-              className={authMode === 'register' ? 'is-active' : ''}
-              onClick={() => setAuthMode('register')}
-            >
-              Register
-            </button>
-          </div>
-
-          <form onSubmit={handleAuthSubmit} className="auth-form">
-            {authMode === 'register' && (
-              <input
-                type="text"
-                placeholder="Full Name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            )}
-            <input
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-            <input
-              type="password"
-              placeholder="Password (min 8 chars)"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-            {authError && <div className="banner banner--error">{authError}</div>}
-            <button type="submit" className="btn-primary" disabled={authSubmitting}>
-              {authSubmitting ? 'Please wait...' : authMode === 'login' ? 'Sign In' : 'Create Account'}
-            </button>
-          </form>
-        </div>
-      </div>
-    );
+  async function exitPosition(position) {
+    if (!activePortfolio) return;
+    try {
+      const result = await placePaperOrder({
+        portfolioId: activePortfolio._id || activePortfolio.id,
+        symbol: position.symbol,
+        side: 'SELL',
+        type: 'MARKET',
+        quantity: position.quantity,
+      });
+      notify(`Exited ${position.quantity} ${position.symbol} at ${formatMoney(result.order?.filledPrice ?? position.currentPrice, currency)}.`, 'success');
+      await loadTradingData();
+    } catch (error) {
+      if (isUnauthorizedError(error)) return;
+      notify(error.message || `Could not exit ${position.symbol}.`, 'error');
+    }
   }
 
-  const positions = activePortfolio?.positions || [];
-  const usedMargin = positions.reduce(
-    (sum, p) => sum + (Number(p.quantity) || 0) * (Number(p.avgBuyPrice) || 0),
-    0
-  );
-  const totalUnrealizedPnl = positions.reduce(
-    (sum, p) => sum + (Number(p.unrealizedPnl) || 0),
-    0
-  );
+  const appendAutoLog = useCallback((text) => {
+    setAutoLog((previous) => [{ time: getTimestamp(), text }, ...previous].slice(0, 100));
+  }, []);
 
-  const effectiveOrderPrice =
-    orderType === 'MARKET'
-      ? Number(activeQuote?.price || 0)
-      : Number(limitPrice || activeQuote?.price || 0);
-  const estimatedValue = (Number(quantity) || 0) * (Number.isFinite(effectiveOrderPrice) ? effectiveOrderPrice : 0);
+  const scanAutoTrade = useCallback(async () => {
+    if (autoScanInProgressRef.current) return;
+    autoScanInProgressRef.current = true;
+    try {
+      const targets = autoScope === 'top5'
+        ? quotes.slice(0, 5).map((quote) => quote.symbol)
+        : [symbol];
+      if (!targets.length) {
+        appendAutoLog(`${symbol} • HOLD (— conf) — Skipped (watchlist is empty)`);
+        return;
+      }
 
-  const activeChange = Number(activeQuote?.change ?? 0);
-  const activeChangePct = Number(activeQuote?.changePercent ?? 0);
-  const activePositive = activeChange >= 0;
+      const targetPortfolio = portfolios.find((portfolio) => portfolio.market === market);
+      let scanAvailableCash = Number(targetPortfolio?.cashBalance) || 0;
+      const openPositionSymbols = new Set(
+        (targetPortfolio?.positions || [])
+          .filter((position) => Number(position.quantity) !== 0)
+          .map((position) => position.symbol)
+      );
+
+      for (const targetSymbol of targets) {
+        let targetBars;
+        try {
+          targetBars = targetSymbol === symbol
+            ? history
+            : await fetchSymbolHistory(targetSymbol, market, 120, interval);
+        } catch (error) {
+          appendAutoLog(`${targetSymbol} • ERROR — History request failed: ${error.message || 'market data unavailable'}`);
+          continue;
+        }
+        if (!Array.isArray(targetBars)) targetBars = [];
+        const prices = quoteToPrices(targetBars);
+        if (prices.length < 5) {
+          appendAutoLog(`${targetSymbol} • HOLD (— conf) — Skipped (insufficient history)`);
+          continue;
+        }
+
+        try {
+          const signalData = await evaluateSymbol(targetSymbol, market, targetBars, scanAvailableCash);
+          const confidence = Math.round(Number(signalData.confidence || 0) * 100);
+          const signalName = signalData.signal || 'HOLD';
+          const threshold = Number(minConfidence);
+          if (confidence < threshold) {
+            appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (below ${threshold}% threshold)`);
+            continue;
+          }
+          if (!['BUY', 'SELL'].includes(signalName)) {
+            appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (no trade signal)`);
+            continue;
+          }
+          if (!targetPortfolio) {
+            appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (no ${market} portfolio)`);
+            continue;
+          }
+          const heldQuantity = Math.floor(Number(
+            targetPortfolio.positions?.find((position) => position.symbol === targetSymbol)?.quantity
+          ) || 0);
+          if (signalName === 'SELL' && heldQuantity === 0) {
+            const reason = allowShort ? 'short selling is unsupported by this paper account' : '0 open shares held';
+            appendAutoLog(`${targetSymbol} • SELL (${confidence}% conf) — Skipped SELL (${reason})`);
+            continue;
+          }
+          const currentEquity = Number(targetPortfolio.totalEquity) || Number(targetPortfolio.cashBalance) || 0;
+          const dayKey = `${market}:${getLocalDateKey()}`;
+          if (!autoDayStartsRef.current.has(dayKey)) autoDayStartsRef.current.set(dayKey, currentEquity);
+          const dayStartEquity = autoDayStartsRef.current.get(dayKey);
+          const dailyLossLimit = dayStartEquity * (Number(dailyLossPercent) || 2) / 100;
+          const dailyDrawdown = dayStartEquity - currentEquity;
+          if (dailyDrawdown >= dailyLossLimit) {
+            appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (daily loss limit reached: ${formatMoney(dailyDrawdown, getCurrency(market))} / ${formatMoney(dailyLossLimit, getCurrency(market))})`);
+            continue;
+          }
+          if (signalName === 'BUY' && heldQuantity === 0 && openPositionSymbols.size >= Math.max(1, Number(maxPositions) || 5)) {
+            appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (max ${maxPositions} open positions reached)`);
+            continue;
+          }
+          const cooldownUntil = cooldownsRef.current.get(targetSymbol) || 0;
+          if (Date.now() < cooldownUntil) {
+            const remaining = Math.ceil((cooldownUntil - Date.now()) / 1000);
+            appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (${remaining}s cooldown)`);
+            continue;
+          }
+          const quotePrice = Number(quotes.find((item) => item.symbol === targetSymbol)?.price);
+          const latestClose = prices[prices.length - 1];
+          const marketPrice = Number(quotePrice || latestClose);
+          const entryPrice = Number(quotePrice || latestClose);
+          const atrVal = Number(signalData?.atr) > 0
+            ? Number(signalData.atr)
+            : Math.max(entryPrice * 0.004, 0.5);
+          const suggestedStopLoss = Number(signalData?.suggestedStopLoss);
+          const suggestedTarget = Number(signalData?.suggestedTarget);
+          const rawFallbackStopLoss = Number((entryPrice - atrVal * 1.5).toFixed(2));
+          const rawFallbackTarget = Number((entryPrice + atrVal * 2.5).toFixed(2));
+          const stopFloor = Math.min(0.01, entryPrice / 2);
+          const stopLoss = suggestedStopLoss > 0 && suggestedStopLoss < entryPrice
+            ? suggestedStopLoss
+            : Math.max(stopFloor, Math.min(rawFallbackStopLoss, Number((entryPrice * 0.99).toFixed(2))));
+          const target = suggestedTarget > 0 && suggestedTarget > entryPrice
+            ? suggestedTarget
+            : Math.max(rawFallbackTarget, Number((entryPrice + Math.max(entryPrice * 0.01, 0.01)).toFixed(2)));
+          const aiQty = Math.min(Math.floor(Number(signalData.recommendedQty) || 0), 25);
+          const maxAffordable = Math.floor(scanAvailableCash / marketPrice);
+          const desiredQty = riskSizedQuantity ? aiQty : Math.floor(Number(orderQuantity) || 0);
+          const orderQty = signalName === 'BUY'
+            ? Math.min(desiredQty, maxAffordable)
+            : heldQuantity > 0 ? Math.min(desiredQty, heldQuantity) : desiredQty;
+          if (orderQty < 1) {
+            let reason = 'configured quantity is zero';
+            if (signalName === 'BUY' && maxAffordable < 1) reason = 'insufficient available cash';
+            else if (riskSizedQuantity && aiQty < 1) reason = 'AI risk-sized quantity is zero';
+            appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (${reason})`);
+            continue;
+          }
+          const result = await placePaperOrder({
+            portfolioId: targetPortfolio._id || targetPortfolio.id,
+            symbol: targetSymbol,
+            side: signalName,
+            type: 'MARKET',
+            quantity: orderQty,
+            stopLoss,
+            target,
+            setupTag: 'AI Signal',
+          });
+          cooldownsRef.current.set(targetSymbol, Date.now() + Math.max(45, Number(cooldownSeconds) || 45) * 1000);
+          const fill = Number(result.order?.filledPrice ?? quotes.find((item) => item.symbol === targetSymbol)?.price) || marketPrice;
+          if (signalName === 'BUY') {
+            scanAvailableCash = Math.max(0, scanAvailableCash - fill * orderQty);
+            openPositionSymbols.add(targetSymbol);
+          } else if (heldQuantity > 0) {
+            scanAvailableCash += fill * orderQty;
+            if (orderQty >= heldQuantity) openPositionSymbols.delete(targetSymbol);
+          } else {
+            scanAvailableCash += fill * orderQty;
+            openPositionSymbols.add(targetSymbol);
+          }
+          appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Executed ${signalName} ${orderQty} ${targetSymbol} @ ${formatMoney(fill, getCurrency(market))}`);
+          notify(`Auto-trade: ${signalName} ${orderQty} ${targetSymbol} @ ${formatMoney(fill, getCurrency(market))}`, 'success');
+          await loadTradingData();
+        } catch (error) {
+          if (isUnauthorizedError(error)) return;
+          const detail = error instanceof TypeError ? AI_OFFLINE_MESSAGE : error.message || 'execution failed';
+          appendAutoLog(`${targetSymbol} • ERROR — ${detail}`);
+          if (detail === AI_OFFLINE_MESSAGE || detail.startsWith(AI_OFFLINE_MESSAGE)) {
+            setAiError(detail);
+          }
+        }
+      }
+    } finally {
+      autoScanInProgressRef.current = false;
+    }
+  }, [
+    appendAutoLog,
+    autoScope,
+    allowShort,
+    cooldownSeconds,
+    dailyLossPercent,
+    evaluateSymbol,
+    history,
+    interval,
+    loadTradingData,
+    market,
+    maxPositions,
+    minConfidence,
+    notify,
+    orderQuantity,
+    portfolios,
+    quotes,
+    riskSizedQuantity,
+    symbol,
+  ]);
+  useEffect(() => {
+    autoScanRef.current = scanAutoTrade;
+  }, [scanAutoTrade]);
+
+  useEffect(() => {
+    if (!autoTrade) return undefined;
+    const timer = window.setInterval(() => {
+      if (autoScanInProgressRef.current) return;
+      const next = Math.max(0, scanCountdownRef.current - 1);
+      scanCountdownRef.current = next;
+      setScanCountdown(next);
+      if (next === 0) {
+        scanCountdownRef.current = 15;
+        setScanCountdown(15);
+        autoScanRef.current?.();
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [autoTrade]);
+
+  function toggleAutoTrade() {
+    const next = !autoTrade;
+    if (next) {
+      scanCountdownRef.current = 15;
+      setScanCountdown(15);
+    }
+    setAutoTrade(next);
+  }
+
+  function applySignal() {
+    if (!ai || !['BUY', 'SELL'].includes(ai.signal)) return;
+    setSide(ai.signal);
+    if (Number(ai.recommendedQty) > 0) setQuantity(String(Math.floor(ai.recommendedQty)));
+  }
+
+  const realizedPnl = orders
+    .filter((order) => order.market === market
+      && order.side === 'SELL'
+      && order.status === 'FILLED'
+      && order.realizedPnl != null)
+    .reduce((sum, order) => sum + Number(order.realizedPnl || 0), 0);
+  const unrealizedPnl = positions.reduce((sum, position) => {
+    const liveQuote = quotes.find((quote) => quote.symbol === position.symbol);
+    const ltp = Number(liveQuote?.price)
+      || Number(position.currentPrice)
+      || Number(position.avgBuyPrice)
+      || 0;
+    const averagePrice = Number(position.avgBuyPrice) || 0;
+    const quantityHeld = Number(position.quantity) || 0;
+    return sum + ((ltp - averagePrice) * quantityHeld);
+  }, 0);
+  const totalPnl = realizedPnl + unrealizedPnl;
+  const startingCapital = Number(activePortfolio?.startingCapital)
+    || (market === 'IN' ? 1000000 : 100000);
+  const totalPnlPercent = startingCapital ? (totalPnl / startingCapital) * 100 : 0;
+  const currentExternalTick = tick
+    && tick.symbol === symbol
+    && tick.market === market
+    ? tick
+    : null;
+  const externalPrice = Number(currentExternalTick?.price) || Number(activeQuote?.price) || 0;
+  const displayedPrice = externalPrice;
+  const dayChangePercent = Number(currentExternalTick?.changePercent ?? activeQuote?.changePercent) || 0;
+  const displayedChangePercent = dayChangePercent;
+  const priceMovingUp = (currentExternalTick?.direction ?? 0) > 0;
+  const priceMovingDown = (currentExternalTick?.direction ?? 0) < 0;
+  const avgEntry = activePosition?.avgBuyPrice || null;
+  const signalPercent = Math.round(Number(ai?.confidence || 0) * 100);
+  const bullishCount = confluence.filter((item) => item.signal === 'BUY').length;
+  const bearishCount = confluence.filter((item) => item.signal === 'SELL').length;
+  const confluenceDirection = bullishCount === bearishCount ? 'Mixed' : bullishCount > bearishCount ? 'Bullish' : 'Bearish';
+  const confluenceCount = Math.max(bullishCount, bearishCount);
+  const normalizedReasons = (Array.isArray(ai?.reasons) ? ai.reasons : []).map((reason) => (
+    typeof reason === 'string' ? reason : reason?.message || reason?.text || reason?.code || JSON.stringify(reason)
+  ));
+  const screenerFilters = [
+    ['all', 'All'],
+    ['buy', 'BUY Signals'],
+    ['sell', 'SELL Signals'],
+    ['oversold', 'RSI < 30 (Oversold)'],
+    ['overbought', 'RSI > 70 (Overbought)'],
+    ['high-vol', 'High Vol / ATR'],
+  ];
+  const screenerRows = screenerResults
+    .filter((row) => {
+      if (screenerFilter === 'buy') return row.signal === 'BUY';
+      if (screenerFilter === 'sell') return row.signal === 'SELL';
+      if (screenerFilter === 'oversold') return Number(row.rsi14) < 30;
+      if (screenerFilter === 'overbought') return Number(row.rsi14) > 70;
+      if (screenerFilter === 'high-vol') return row.regime === 'HIGH_VOL_CHOP' || row.atrRatio >= 0.02;
+      return true;
+    })
+    .sort((left, right) => {
+      const direction = screenerSort.direction === 'asc' ? 1 : -1;
+      const a = left[screenerSort.key];
+      const b = right[screenerSort.key];
+      if (typeof a === 'number' && typeof b === 'number') return (a - b) * direction;
+      return String(a ?? '').localeCompare(String(b ?? '')) * direction;
+    });
 
   return (
-    <div className="quantora-terminal">
-      {/* Top Navbar (48px) */}
-      <header className="kite-navbar">
-        <div className="kite-nav-left">
-          <div className="kite-ticker-pill tabular-nums">
-            <span className="kite-ticker-sym">{symbol}</span>
-            <span className={`kite-ticker-ltp ${activePositive ? 'pnl-positive' : 'pnl-negative'}`}>
-              {activeQuote ? formatMoney(activeQuote.price, activeQuote.currency) : '—'}
-            </span>
-            {activeQuote && (
-              <span className={activePositive ? 'pnl-positive' : 'pnl-negative'}>
-                {activeChangePct >= 0 ? '+' : ''}
-                {activeChangePct.toFixed(2)}%
-              </span>
-            )}
-          </div>
-
-          <div className="kite-seg-toggle" role="group" aria-label="Market selector">
-            <button
-              type="button"
-              className={market === 'IN' ? 'is-active' : ''}
-              onClick={() => handleMarketSwitch('IN')}
-            >
-              IN (NSE)
-            </button>
-            <button
-              type="button"
-              className={market === 'US' ? 'is-active' : ''}
-              onClick={() => handleMarketSwitch('US')}
-            >
-              US (NASDAQ)
-            </button>
-          </div>
-        </div>
-
-        <div className="kite-nav-right">
-          <div className="kite-brand">
-            <span className="kite-brand-mark" aria-hidden="true" />
-            <span>Quantora</span>
-          </div>
-          <span className={`feed-badge feed-badge--${wsStatus}`}>{wsStatus}</span>
-          <button
-            type="button"
-            onClick={() => {
-              loadMarketData();
-              loadTradingData();
-            }}
-          >
-            Refresh
-          </button>
-          <span className="kite-user-chip">{user?.name || user?.email}</span>
-          <button type="button" onClick={logout}>
-            Logout
-          </button>
-        </div>
-      </header>
-
-      {/* Split-Pane Workstation */}
-      <div className="kite-shell">
-        {/* Left Pinned Marketwatch Sidebar (340px) */}
-        <aside className="kite-sidebar">
-          <div className="kite-search-box">
-            <div className="kite-search-input-wrap">
-              <input
-                type="text"
-                placeholder="Search eg: infy, reliance, nvda..."
-                value={searchQuery}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSearchQuery(val);
-                  if (!val.trim()) {
-                    setSearchResults([]);
-                    setSearching(false);
-                  }
-                }}
-                aria-label="Search marketwatch symbols"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  className="kite-search-clear"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSearchResults([]);
-                  }}
-                >
-                  Clear
+    <main className="quantora-terminal">
+      <Navbar
+        market={market}
+        onMarketChange={changeMarket}
+        symbol={symbol}
+        quote={activeQuote}
+        feedStatus={feedStatus}
+        onLogout={logout}
+      />
+      {toast && <div className={`terminal-toast ${toast.type}`} role={toast.type === 'error' ? 'alert' : 'status'}>{toast.message}</div>}
+      <div className="terminal-grid">
+        <aside className="marketwatch">
+          <input className="market-search" value={search} onChange={(event) => { setSearch(event.target.value); if (!event.target.value.trim()) setSearchResults([]); }} placeholder="Search NSE / US symbols…" />
+          {searchResults.length > 0 && (
+            <div className="search-results">
+              {searchResults.map((result) => (
+                <button key={result.yahooSymbol} onClick={() => { selectSymbol(result.symbol); setSearch(''); setSearchResults([]); }}>
+                  <b>{result.symbol}</b><span>{result.name}</span>
                 </button>
-              )}
+              ))}
             </div>
-
-            {searchQuery.trim() && (
-              <div className="kite-search-dropdown">
-                {searching ? (
-                  <div className="kite-search-empty">Searching Yahoo Finance…</div>
-                ) : searchResults.length === 0 ? (
-                  <div className="kite-search-empty">No matching {market} symbols found.</div>
-                ) : (
-                  searchResults.map((item) => (
-                    <div
-                      key={item.yahooSymbol}
-                      className="kite-search-item"
-                      onClick={() => handleSelectSearchResult(item)}
-                    >
-                      <div className="kite-search-item-info">
-                        <span className="kite-search-item-sym">
-                          {item.symbol}
-                          <span className="kite-exch-tag">{item.exchange}</span>
-                        </span>
-                        <span className="kite-search-item-name">{item.name}</span>
-                      </div>
-                      <button type="button" className="mw-btn">
-                        + Add
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="kite-watchlist-header">
-            <span>Marketwatch ({market})</span>
-            <span className="tabular-nums">{quotes.length} instruments</span>
-          </div>
-
-          <div className="kite-watchlist">
-            {quotes.map((q) => {
-              const chgPct = Number(q.changePercent ?? 0);
-              const isPos = chgPct >= 0;
-              const isSelected = q.symbol === symbol;
-
-              return (
-                <div
-                  key={q.symbol}
-                  className={`mw-row ${isSelected ? 'is-selected' : ''}`}
-                  onClick={() => selectSymbol(q.symbol)}
-                >
-                  <div className="mw-row-left">
-                    <span className="mw-symbol">{q.symbol}</span>
-                    <span className="mw-exchange">
-                      {q.exchange || (market === 'IN' ? 'NSE' : 'NASDAQ')}
-                    </span>
+          )}
+          <div className="watchlist-head"><span>Marketwatch</span><b>{quotes.length}</b></div>
+          <div className="watchlist">
+            {quotes.map((quote) => (
+              <div className={`watch-row ${quote.symbol === symbol ? 'selected' : ''}`} key={quote.symbol} onClick={() => selectSymbol(quote.symbol)}>
+                <div className="watch-row-main">
+                  <div className="watch-symbol">
+                    <b>{quote.symbol}</b><span>{market === 'IN' ? 'NSE' : 'US'}</span>
                   </div>
-
-                  <div className="mw-row-right tabular-nums">
-                    <span className={`mw-change ${isPos ? 'pnl-positive' : 'pnl-negative'}`}>
-                      {isPos ? '+' : ''}
-                      {chgPct.toFixed(2)}%
-                    </span>
-                    <span className={`mw-ltp ${isPos ? 'pnl-positive' : 'pnl-negative'}`}>
-                      {formatMoney(q.price, q.currency)}
-                    </span>
-                  </div>
-
-                  <div className="mw-actions" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      className="mw-btn mw-btn-buy"
-                      title={`Buy ${q.symbol}`}
-                      onClick={() => handleQuickOrder(q.symbol, 'BUY')}
-                    >
-                      B
-                    </button>
-                    <button
-                      type="button"
-                      className="mw-btn mw-btn-sell"
-                      title={`Sell ${q.symbol}`}
-                      onClick={() => handleQuickOrder(q.symbol, 'SELL')}
-                    >
-                      S
-                    </button>
-                    <button
-                      type="button"
-                      className="mw-btn"
-                      title={`Chart ${q.symbol}`}
-                      onClick={() => selectSymbol(q.symbol)}
-                    >
-                      Chart
-                    </button>
-                    <button
-                      type="button"
-                      className="mw-btn mw-btn-ai"
-                      title={`AI Signal for ${q.symbol}`}
-                      onClick={() => {
-                        selectSymbol(q.symbol);
-                        handleFetchAiSignal(q.symbol);
-                      }}
-                    >
-                      AI
-                    </button>
+                  <div className={`watch-quote ${quote.changePercent >= 0 ? 'positive' : 'negative'}`}>
+                    <b>{formatMoney(quote.price, currency)}</b>
+                    <span>{quote.changePercent >= 0 ? '+' : ''}{Number(quote.changePercent || 0).toFixed(2)}%</span>
                   </div>
                 </div>
-              );
-            })}
+                <div className="row-actions">
+                  <button aria-label={`Buy ${quote.symbol}`} onClick={(event) => { event.stopPropagation(); setSide('BUY'); selectSymbol(quote.symbol); }}>B</button>
+                  <button aria-label={`Sell ${quote.symbol}`} onClick={(event) => { event.stopPropagation(); setSide('SELL'); selectSymbol(quote.symbol); }}>S</button>
+                  <button aria-label={`Evaluate ${quote.symbol}`} onClick={(event) => { event.stopPropagation(); selectSymbol(quote.symbol); }}>AI</button>
+                </div>
+              </div>
+            ))}
           </div>
         </aside>
 
-        {/* Right Main Workspace */}
-        <main className="kite-main">
-          {/* Compact Margin & Equity Strip */}
-          <section className="kite-margin-strip tabular-nums">
-            <div className="kite-margin-cell">
-              <span className="kite-margin-label">Available Cash</span>
-              <span className="kite-margin-val">
-                {activePortfolio ? formatMoney(activePortfolio.cashBalance, currency) : '—'}
-              </span>
-            </div>
-            <div className="kite-margin-cell">
-              <span className="kite-margin-label">Used Margin</span>
-              <span className="kite-margin-val">
-                {activePortfolio ? formatMoney(usedMargin, currency) : '—'}
-              </span>
-            </div>
-            <div className="kite-margin-cell">
-              <span className="kite-margin-label">Total Equity</span>
-              <span className="kite-margin-val">
-                {activePortfolio ? formatMoney(activePortfolio.totalEquity, currency) : '—'}
-              </span>
-            </div>
-            <div className="kite-margin-cell">
-              <span className="kite-margin-label">Unrealized P&amp;L</span>
-              <span
-                className={`kite-margin-val ${
-                  totalUnrealizedPnl >= 0 ? 'pnl-positive' : 'pnl-negative'
-                }`}
-              >
-                {activePortfolio
-                  ? `${totalUnrealizedPnl >= 0 ? '+' : ''}${formatMoney(totalUnrealizedPnl, currency)}`
-                  : '—'}
-              </span>
-            </div>
-          </section>
+        <section className="workspace">
+          <div className="equity-strip">
+            <span>Available Cash <b>{formatMoney(activePortfolio?.cashBalance || 0, currency)}</b></span>
+            <span>Used Margin <b>{formatMoney(0, currency)}</b></span>
+            <span>Total Equity <b>{formatMoney(activePortfolio?.totalEquity || 0, currency)}</b></span>
+            <span>Realized P&amp;L <b className={pnlColorClass(realizedPnl)}>{formatMoney(realizedPnl, currency)}</b></span>
+            <span>Unrealized P&amp;L <b className={pnlColorClass(unrealizedPnl)}>{formatMoney(unrealizedPnl, currency)}</b></span>
+            <span>Total P&amp;L <b className={pnlColorClass(totalPnl)}>{formatMoney(totalPnl, currency)} <small>{totalPnlPercent >= 0 ? '+' : ''}{totalPnlPercent.toFixed(2)}%</small></b></span>
+          </div>
 
-          {statusMessage && (
-            <div className="banner banner--success">
-              <span>{statusMessage}</span>
-              <button
-                type="button"
-                className="banner-dismiss"
-                onClick={() => setStatusMessage('')}
-              >
-                ×
-              </button>
-            </div>
-          )}
-          {errorMessage && (
-            <div className="banner banner--error">
-              <span>{errorMessage}</span>
-              <button
-                type="button"
-                className="banner-dismiss"
-                onClick={() => setErrorMessage('')}
-              >
-                ×
-              </button>
-            </div>
-          )}
-
-          {/* Primary Chart + Inline Technical Study Bar */}
-          <section className="kite-chart-section">
-            <div className="kite-stock-header">
-              <div className="kite-stock-identity">
-                <span className="kite-stock-symbol">{symbol}</span>
-                <span className="kite-exch-tag">
-                  {activeQuote?.exchange || companyOverview?.exchange || (market === 'IN' ? 'NSE' : 'NASDAQ')}
-                </span>
-                <span className="kite-stock-name">
-                  {activeQuote?.name || companyOverview?.name || ''}
-                </span>
+          <header className="stock-header">
+            <div className="stock-header-row">
+              <div className="stock-heading-main">
+                <div className="stock-identity" title={company?.name || activeQuote?.name || ''}>
+                  <div>
+                    <h1>{symbol}</h1>
+                  </div>
+                  <span className="exchange-pill">{market === 'IN' ? 'NSE' : 'NASDAQ'}</span>
+                </div>
+                <div className="stock-ltp">
+                  <b className={priceMovingUp ? 'positive' : priceMovingDown ? 'negative' : ''}>{formatMoney(displayedPrice, currency)}</b>
+                  <span className={displayedChangePercent >= 0 ? 'positive' : 'negative'}>{displayedChangePercent >= 0 ? '+' : ''}{displayedChangePercent.toFixed(2)}%</span>
+                </div>
+                <div className="stock-range">
+                  <span>H {formatMoney(activeQuote?.dayHigh, currency)}</span>
+                  <i>·</i>
+                  <span>L {formatMoney(activeQuote?.dayLow, currency)}</span>
+                </div>
               </div>
-
-              <div className="kite-stock-metrics tabular-nums">
-                <span className={`kite-stock-ltp ${activePositive ? 'pnl-positive' : 'pnl-negative'}`}>
-                  {activeQuote ? formatMoney(activeQuote.price, activeQuote.currency) : '—'}
-                </span>
-                {activeQuote && (
-                  <span className={activePositive ? 'pnl-positive' : 'pnl-negative'}>
-                    {activeChange >= 0 ? '+' : ''}
-                    {activeChange.toFixed(2)} ({activeChangePct >= 0 ? '+' : ''}
-                    {activeChangePct.toFixed(2)}%)
-                  </span>
-                )}
-                <span className="kite-day-hl">
-                  H:{' '}
-                  {activeQuote?.dayHigh != null
-                    ? formatMoney(activeQuote.dayHigh, currency)
-                    : '—'}{' '}
-                  · L:{' '}
-                  {activeQuote?.dayLow != null
-                    ? formatMoney(activeQuote.dayLow, currency)
-                    : '—'}
-                </span>
-              </div>
-            </div>
-
-            {/* Inline AI Signal Technical Study Bar */}
-            <div className="kite-study-bar">
-              <div className="kite-study-left">
-                <span className="kite-study-title">AI Study · SMA/RSI</span>
-                <button
-                  type="button"
-                  onClick={() => handleFetchAiSignal(symbol)}
-                  disabled={aiLoading}
-                >
-                  {aiLoading ? 'Evaluating…' : 'Evaluate'}
+              <div className="stock-header-controls">
+                <button className="study-evaluate" onClick={evaluate} disabled={aiLoading}>
+                  {aiLoading ? 'Evaluating...' : 'Evaluate'}
                 </button>
-
-                {aiError && <span className="pnl-negative">{aiError}</span>}
-
-                {aiSignal && (
+                <button className={`auto-toggle ${autoTrade ? 'on' : ''}`} onClick={toggleAutoTrade} aria-pressed={autoTrade}>
+                  <i /> AUTO-TRADE: {autoTrade ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            </div>
+            {(ai || aiError) && (
+              <div className="ai-study-bar">
+                {ai && (
                   <>
-                    <span className={`kite-signal-badge kite-signal-badge--${aiSignal.signal}`}>
-                      {aiSignal.signal}
-                    </span>
-                    <span className="kite-study-metric tabular-nums">
-                      Conf: <strong>{Math.round((aiSignal.confidence || 0) * 100)}%</strong>
-                    </span>
-                    <span className="kite-study-metric tabular-nums">
-                      SMA(5): <strong>{aiSignal.indicators?.smaShort ?? '—'}</strong>
-                    </span>
-                    <span className="kite-study-metric tabular-nums">
-                      SMA(15): <strong>{aiSignal.indicators?.smaLong ?? '—'}</strong>
-                    </span>
-                    <span className="kite-study-metric tabular-nums">
-                      RSI(14): <strong>{aiSignal.indicators?.rsi14 ?? '—'}</strong>
-                    </span>
+                    <div className="study-cluster study-signal-cluster">
+                      <span className={`study-signal ${ai.signal.toLowerCase()}`}>{ai.signal}</span>
+                      <span className="study-confidence">{signalPercent}% conf</span>
+                      {ai.regime && <span className={`regime-badge ${String(ai.regime).toLowerCase().replaceAll('_', '-')}`}>{ai.regime.replaceAll('_', ' ')}</span>}
+                      <button className="study-why-toggle" onClick={() => setAiWhyOpen((open) => !open)} aria-expanded={aiWhyOpen}>Why</button>
+                    </div>
+                    <div className="study-cluster study-confluence-cluster">
+                      <span className="study-mtf-label">MTF</span>
+                      <div className="confluence-pills">
+                        {['1m', '5m', '15m', '1h'].map((timeframe) => {
+                          const item = confluence.find((result) => result.timeframe === timeframe);
+                          return <span key={timeframe} className={`confluence-pill ${String(item?.signal || 'pending').toLowerCase()}`}>{timeframe} {confluenceLoading && !item ? '…' : item?.signal || '—'}</span>;
+                        })}
+                      </div>
+                      <span className="confluence-summary">{confluenceLoading ? 'Scanning…' : `${confluenceCount}/4 ${confluenceDirection}`}</span>
+                    </div>
+                    <div className="study-cluster study-metrics-cluster">
+                      <span>RSI <b>{ai.indicators?.rsi14 ?? '—'}</b></span>
+                      <span>ATR <b>{ai.atr ?? '—'}</b></span>
+                    </div>
+                    <div className="study-cluster study-levels-cluster">
+                      <span>SL <b>{formatMoney(ai.suggestedStopLoss, currency)}</b></span>
+                      <span>Target <b>{formatMoney(ai.suggestedTarget, currency)}</b></span>
+                      <span>Qty <b>{ai.recommendedQty ?? 0}</b></span>
+                      <button className="study-apply" onClick={applySignal} disabled={!['BUY', 'SELL'].includes(ai.signal)}>Apply</button>
+                    </div>
+                    {aiWhyOpen && (
+                      <div className="study-why-popover">
+                        <b>Signal rationale</b>
+                        {normalizedReasons.length ? (
+                          <ul>{normalizedReasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul>
+                        ) : <p>No additional rationale was returned.</p>}
+                        <div className="study-advanced-metrics">
+                          <span>SMA(5) <b>{ai.indicators?.smaShort ?? '—'}</b></span>
+                          <span>SMA(15) <b>{ai.indicators?.smaLong ?? '—'}</b></span>
+                          <span>EMA(9) <b>{ai.indicators?.ema9 ?? '—'}</b></span>
+                          <span>EMA(21) <b>{ai.indicators?.ema21 ?? '—'}</b></span>
+                          <span>MACD <b>{ai.indicators?.macdLine ?? ai.indicators?.macd?.line ?? '—'}</b></span>
+                          <span>Signal <b>{ai.indicators?.macdSignal ?? ai.indicators?.macd?.signal ?? '—'}</b></span>
+                          <span>Hist <b>{ai.indicators?.macdHistogram ?? ai.indicators?.macd?.histogram ?? '—'}</b></span>
+                          <span>VWAP <b>{ai.indicators?.vwapProxy ?? ai.indicators?.vwap ?? '—'}</b></span>
+                          <span>Window H/L <b>{ai.indicators?.priorWindowHigh ?? ai.indicators?.windowHigh ?? '—'} / {ai.indicators?.priorWindowLow ?? ai.indicators?.windowLow ?? '—'}</b></span>
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
+                {aiError && <span className="ai-inline-warning" role="alert">{aiError}</span>}
               </div>
+            )}
+          </header>
 
-              <div className="kite-study-right">
-                {aiSignal?.rationale?.[0] && (
-                  <span className="kite-study-rationale" title={aiSignal.rationale.join(' · ')}>
-                    {aiSignal.rationale[0]}
-                  </span>
-                )}
-                {aiSignal && (aiSignal.signal === 'BUY' || aiSignal.signal === 'SELL') && (
-                  <button type="button" className="btn-primary" onClick={handleApplySignal}>
-                    Apply {aiSignal.signal}
-                  </button>
-                )}
-              </div>
+          {autoTrade && (
+            <div className="auto-control-strip">
+              <span className="auto-countdown"><i /> Next scan in <b>{scanCountdown}s</b></span>
+              <label>Scope
+                <select value={autoScope} onChange={(event) => setAutoScope(event.target.value)}>
+                  <option value="active">Active Symbol</option>
+                  <option value="top5">Top 5 Watchlist</option>
+                </select>
+              </label>
+              <label>Min Confidence
+                <span className="auto-range-control">
+                  <input type="range" min="55" max="90" step="1" value={minConfidence} onChange={(event) => setMinConfidence(Number(event.target.value))} />
+                  <b>{minConfidence}%</b>
+                </span>
+              </label>
+              <label>Order Qty
+                <input type="number" min="1" step="1" value={orderQuantity} onChange={(event) => setOrderQuantity(Math.max(1, Number(event.target.value) || 1))} disabled={riskSizedQuantity} />
+              </label>
+              <label className="auto-risk-toggle"><input type="checkbox" checked={riskSizedQuantity} onChange={(event) => setRiskSizedQuantity(event.target.checked)} /> AI Risk-Sized</label>
+              <label>Cooldown
+                <span className="auto-cooldown"><input type="number" min="45" step="5" value={cooldownSeconds} onChange={(event) => setCooldownSeconds(Math.max(45, Number(event.target.value) || 45))} /> s</span>
+              </label>
+              <label>Max Positions
+                <input type="number" min="1" max="20" value={maxPositions} onChange={(event) => setMaxPositions(Math.max(1, Number(event.target.value) || 1))} />
+              </label>
+              <label>Daily Loss
+                <span className="auto-cooldown"><input type="number" min="0.5" max="10" step="0.5" value={dailyLossPercent} onChange={(event) => setDailyLossPercent(Math.max(0.5, Number(event.target.value) || 2))} /> %</span>
+              </label>
+              <label className="auto-risk-toggle" title="Short selling is unsupported by the paper engine; attempts are logged and skipped."><input type="checkbox" checked={allowShort} onChange={(event) => setAllowShort(event.target.checked)} /> Allow Short*</label>
             </div>
+          )}
 
+          <div className="chart-area">
+            <div className="timeframe-bar">
+              {['1m', '5m', '15m', '1h', '1d'].map((value) => (
+                <button key={value} className={interval === value ? 'is-active' : ''} onClick={() => setIntervalName(value)}>{value}</button>
+              ))}
+            </div>
             <LivePriceChart
               symbol={symbol}
               market={market}
-              history={priceHistory[symbol] || []}
+              history={history}
               currencySymbol={currencySymbol}
-              loading={historyLoading}
+              aiSignal={ai}
+              avgEntry={avgEntry}
+              tick={tick}
+              interval={interval}
             />
-          </section>
+          </div>
 
-          {/* Bottom Workspace Grid: Tabbed Panel + Docked Order Window */}
-          <div className="kite-bottom-grid">
-            {/* Left/Center Tabbed Panel */}
-            <section className="kite-tabs-panel">
-              <div className="kite-tabs-bar" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'positions'}
-                  className={`kite-tab-btn ${activeTab === 'positions' ? 'is-active' : ''}`}
-                  onClick={() => setActiveTab('positions')}
-                >
-                  Positions ({positions.length})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'orders'}
-                  className={`kite-tab-btn ${activeTab === 'orders' ? 'is-active' : ''}`}
-                  onClick={() => setActiveTab('orders')}
-                >
-                  Orders ({orders.length})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'fundamentals'}
-                  className={`kite-tab-btn ${activeTab === 'fundamentals' ? 'is-active' : ''}`}
-                  onClick={() => setActiveTab('fundamentals')}
-                >
-                  Fundamentals
-                </button>
-              </div>
-
-              <div className="kite-tab-content">
-                {activeTab === 'positions' && (
-                  !positions.length ? (
-                    <div className="kite-empty-pane">No open positions in {market} paper portfolio.</div>
-                  ) : (
-                    <div className="table-wrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Instrument</th>
-                            <th>Qty</th>
-                            <th>Avg. Cost</th>
-                            <th>LTP</th>
-                            <th>Unrealized P&amp;L</th>
-                            <th>Action</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {positions.map((pos) => (
-                            <tr key={pos._id || pos.symbol}>
-                              <td>
-                                <strong>{pos.symbol}</strong>
-                              </td>
-                              <td>{pos.quantity}</td>
-                              <td>{formatMoney(pos.avgBuyPrice, currency)}</td>
-                              <td>{formatMoney(pos.currentPrice, currency)}</td>
-                              <td className={pos.unrealizedPnl >= 0 ? 'pnl-positive' : 'pnl-negative'}>
-                                {pos.unrealizedPnl >= 0 ? '+' : ''}
-                                {formatMoney(pos.unrealizedPnl, currency)}
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  className="mw-btn mw-btn-sell"
-                                  onClick={() => handleQuickOrder(pos.symbol, 'SELL', pos.quantity)}
-                                >
-                                  Exit
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )
-                )}
-
-                {activeTab === 'orders' && (
-                  orders.length === 0 ? (
-                    <div className="kite-empty-pane">No orders placed yet.</div>
-                  ) : (
-                    <div className="table-wrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Instrument</th>
-                            <th>Side</th>
-                            <th>Type</th>
-                            <th>Qty</th>
-                            <th>Filled Price</th>
-                            <th>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {orders.slice(0, 20).map((ord) => (
-                            <tr key={ord._id}>
-                              <td>
-                                <strong>{ord.symbol}</strong>
-                              </td>
-                              <td>
-                                <span className={`kite-side-tag kite-side-tag--${ord.side}`}>
-                                  {ord.side}
-                                </span>
-                              </td>
-                              <td>{ord.type || 'MARKET'}</td>
-                              <td>{ord.quantity}</td>
-                              <td>{formatMoney(ord.filledPrice || ord.price, currency)}</td>
-                              <td>
-                                <span className="kite-status-tag">{ord.status}</span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )
-                )}
-
-                {activeTab === 'fundamentals' && (
-                  companyLoading && !companyOverview ? (
-                    <div className="kite-empty-pane">Loading Yahoo Finance fundamentals for {symbol}…</div>
-                  ) : !companyOverview ? (
-                    <div className="kite-empty-pane">Company fundamentals unavailable for {symbol}.</div>
-                  ) : (
-                    <div className="kite-fundamentals">
-                      <div className="kite-fund-head">
-                        <div>
-                          <strong>{companyOverview.name}</strong>{' '}
-                          <span className="kite-exch-tag">{companyOverview.yahooSymbol}</span>
-                        </div>
-                        <div className="kite-fund-tags">
-                          <span>Sector: {companyOverview.profile?.sector || '—'}</span>
-                          <span>Industry: {companyOverview.profile?.industry || '—'}</span>
-                          <span>
-                            Employees:{' '}
-                            {companyOverview.profile?.fullTimeEmployees != null
-                              ? companyOverview.profile.fullTimeEmployees.toLocaleString()
-                              : '—'}
-                          </span>
-                          {companyOverview.profile?.website && (
-                            <a
-                              href={companyOverview.profile.website}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              Website
-                            </a>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="kite-fund-sections tabular-nums">
-                        <div className="kite-fund-group">
-                          <div className="kite-fund-group-title">Price &amp; Volume</div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Open</span>
-                            <span className="kite-fund-v">
-                              {companyOverview.priceRange?.open != null
-                                ? formatMoney(companyOverview.priceRange.open, currency)
-                                : '—'}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Prev Close</span>
-                            <span className="kite-fund-v">
-                              {companyOverview.priceRange?.previousClose != null
-                                ? formatMoney(companyOverview.priceRange.previousClose, currency)
-                                : '—'}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Day Range</span>
-                            <span className="kite-fund-v">
-                              {companyOverview.priceRange?.dayLow != null &&
-                              companyOverview.priceRange?.dayHigh != null
-                                ? `${formatMoney(companyOverview.priceRange.dayLow, currency)} – ${formatMoney(companyOverview.priceRange.dayHigh, currency)}`
-                                : '—'}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">52W Range</span>
-                            <span className="kite-fund-v">
-                              {companyOverview.priceRange?.week52Low != null &&
-                              companyOverview.priceRange?.week52High != null
-                                ? `${formatMoney(companyOverview.priceRange.week52Low, currency)} – ${formatMoney(companyOverview.priceRange.week52High, currency)}`
-                                : '—'}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Volume / 3M Avg</span>
-                            <span className="kite-fund-v">
-                              {formatCompactVolume(companyOverview.priceRange?.volume)} /{' '}
-                              {formatCompactVolume(companyOverview.priceRange?.avgVolume3M)}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="kite-fund-group">
-                          <div className="kite-fund-group-title">Valuation</div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Market Cap</span>
-                            <span className="kite-fund-v">
-                              {formatCompactMoney(companyOverview.valuation?.marketCap, currency)}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Enterprise Value</span>
-                            <span className="kite-fund-v">
-                              {formatCompactMoney(companyOverview.valuation?.enterpriseValue, currency)}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Trailing / Fwd P/E</span>
-                            <span className="kite-fund-v">
-                              {formatRatio(companyOverview.valuation?.trailingPE)} /{' '}
-                              {formatRatio(companyOverview.valuation?.forwardPE)}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">P/B · PEG</span>
-                            <span className="kite-fund-v">
-                              {formatRatio(companyOverview.valuation?.priceToBook)} ·{' '}
-                              {formatRatio(companyOverview.valuation?.pegRatio)}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Div Yield · Beta</span>
-                            <span className="kite-fund-v">
-                              {formatPct(companyOverview.valuation?.dividendYield, true)} ·{' '}
-                              {formatRatio(companyOverview.valuation?.beta)}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="kite-fund-group">
-                          <div className="kite-fund-group-title">Financials &amp; Analyst</div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Revenue / Growth</span>
-                            <span className="kite-fund-v">
-                              {formatCompactMoney(companyOverview.financials?.totalRevenue, currency)} ·{' '}
-                              {formatPct(companyOverview.financials?.revenueGrowth, true)}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Profit Margin · ROE</span>
-                            <span className="kite-fund-v">
-                              {formatPct(companyOverview.financials?.profitMargins, true)} ·{' '}
-                              {formatPct(companyOverview.financials?.returnOnEquity, true)}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Debt / Equity</span>
-                            <span className="kite-fund-v">
-                              {formatRatio(companyOverview.financials?.debtToEquity)}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Free Cash Flow</span>
-                            <span className="kite-fund-v">
-                              {formatCompactMoney(companyOverview.financials?.freeCashflow, currency)}
-                            </span>
-                          </div>
-                          <div className="kite-fund-kv">
-                            <span className="kite-fund-k">Analyst Target</span>
-                            <span className="kite-fund-v">
-                              {companyOverview.financials?.targetMeanPrice != null
-                                ? formatMoney(companyOverview.financials.targetMeanPrice, currency)
-                                : '—'}{' '}
-                              (
-                              {companyOverview.financials?.recommendationKey
-                                ? companyOverview.financials.recommendationKey.toUpperCase()
-                                : '—'}
-                              {companyOverview.financials?.numberOfAnalystOpinions != null
-                                ? ` · ${companyOverview.financials.numberOfAnalystOpinions}`
-                                : ''}
-                              )
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {companyOverview.profile?.summary && (
-                        <div className="kite-fund-summary">{companyOverview.profile.summary}</div>
-                      )}
-                    </div>
-                  )
-                )}
-              </div>
-            </section>
-
-            {/* Right Docked Kite Order Window */}
-            <aside className="kite-order-window">
-              <div className={`kite-order-header kite-order-header--${side}`}>
-                <div className="kite-order-title">
-                  <strong>
-                    {side === 'BUY' ? 'Buy' : 'Sell'} {symbol}
-                  </strong>
-                  <span>
-                    {market === 'IN' ? 'NSE' : 'NASDAQ'} ·{' '}
-                    {activeQuote ? formatMoney(activeQuote.price, currency) : '—'}
-                  </span>
-                </div>
-                <div className="kite-side-switch" role="group" aria-label="Order side">
-                  <button
-                    type="button"
-                    className={side === 'BUY' ? 'is-active' : ''}
-                    onClick={() => setSide('BUY')}
-                  >
-                    BUY
+          <div className="bottom-workspace">
+            <div className="bottom-panel">
+              <div className="bottom-tabs">
+                {['positions', 'orders', 'screener', 'fundamentals', 'auto'].map((value) => (
+                  <button key={value} className={tab === value ? 'active' : ''} onClick={() => setTab(value)}>
+                    {value === 'auto' ? `Auto-Trade Log (${autoLog.length})` : value[0].toUpperCase() + value.slice(1)}
                   </button>
-                  <button
-                    type="button"
-                    className={side === 'SELL' ? 'is-active' : ''}
-                    onClick={() => setSide('SELL')}
-                  >
-                    SELL
-                  </button>
-                </div>
+                ))}
               </div>
-
-              <form onSubmit={handleOrderSubmit} className="order-form">
-                <label>
-                  Symbol
-                  <input
-                    type="text"
-                    value={symbol}
-                    onChange={(e) => selectSymbol(e.target.value.toUpperCase())}
-                    required
-                  />
-                </label>
-
-                <div className="kite-form-row">
-                  <label>
-                    Qty
-                    <input
-                      ref={qtyInputRef}
-                      type="number"
-                      step="any"
-                      min="0.000001"
-                      value={quantity}
-                      onChange={(e) => setQuantity(e.target.value)}
-                      required
-                    />
-                  </label>
-
-                  <label>
-                    Price ({currency})
-                    {orderType === 'MARKET' ? (
-                      <input
-                        type="text"
-                        value={
-                          activeQuote ? Number(activeQuote.price).toFixed(2) : 'Market'
-                        }
-                        disabled
-                      />
-                    ) : (
-                      <input
-                        type="number"
-                        step="any"
-                        min="0.01"
-                        placeholder={activeQuote ? Number(activeQuote.price).toFixed(2) : '0.00'}
-                        value={limitPrice}
-                        onChange={(e) => setLimitPrice(e.target.value)}
-                        required
-                      />
+              {tab === 'positions' && (
+                <table>
+                  <thead><tr><th>Symbol</th><th>Qty</th><th>Avg</th><th>LTP</th><th>P&amp;L</th><th>Stop / Target</th><th>Setup</th><th /></tr></thead>
+                  <tbody>
+                    {positions.length ? positions.map((position) => (
+                      <tr key={position._id}>
+                        <td>{position.symbol}</td><td>{position.quantity}</td>
+                        <td>{formatMoney(position.avgBuyPrice, currency)}</td>
+                        <td>{formatMoney(position.currentPrice, currency)}</td>
+                        <td className={position.unrealizedPnl >= 0 ? 'positive' : 'negative'}>{formatMoney(position.unrealizedPnl, currency)}</td>
+                        <td>{position.stopLoss == null ? '—' : formatMoney(position.stopLoss, currency)} / {position.target == null ? '—' : formatMoney(position.target, currency)}</td>
+                        <td>{position.setupTag || '—'}</td>
+                        <td><button onClick={() => exitPosition(position)}>Exit</button></td>
+                      </tr>
+                    )) : (
+                      <tr><td className="empty-positions" colSpan="8">No open positions in {market} portfolio. Use the order ticket or enable Auto-Trade to open a position.</td></tr>
                     )}
-                  </label>
+                  </tbody>
+                </table>
+              )}
+              {tab === 'orders' && (
+                <table>
+                  <thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Filled</th><th>Bracket</th><th>Setup</th><th>Exit</th><th>Status</th></tr></thead>
+                  <tbody>{orders.map((order) => (
+                    <tr key={order._id}>
+                      <td>{new Date(order.createdAt).toLocaleTimeString()}</td><td>{order.symbol}</td>
+                      <td className={order.side === 'BUY' ? 'positive' : 'negative'}>{order.side}</td>
+                      <td>{order.quantity}</td>
+                      <td>{formatMoney(order.filledPrice, getCurrency(order.market))}</td>
+                      <td>{order.stopLoss == null ? '—' : formatMoney(order.stopLoss, getCurrency(order.market))} / {order.target == null ? '—' : formatMoney(order.target, getCurrency(order.market))}</td>
+                      <td>{order.setupTag || '—'}</td><td>{order.exitReason || '—'}</td><td>{order.status}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              )}
+              {tab === 'fundamentals' && company && (
+                <div className="fundamentals">
+                  <div><span>Sector</span><b>{company.profile?.sector || '—'}</b></div>
+                  <div><span>Industry</span><b>{company.profile?.industry || '—'}</b></div>
+                  <div><span>Market Cap</span><b>{formatMoney(company.valuation?.marketCap, currency)}</b></div>
+                  <div><span>52W Range</span><b>{formatMoney(company.priceRange?.week52Low, currency)} – {formatMoney(company.priceRange?.week52High, currency)}</b></div>
+                  <div><span>Trailing PE</span><b>{company.valuation?.trailingPE ?? '—'}</b></div>
+                  <div><span>Profit Margin</span><b>{company.financials?.profitMargins == null ? '—' : `${(company.financials.profitMargins * 100).toFixed(2)}%`}</b></div>
+                  <div><span>Target Mean</span><b>{formatMoney(company.financials?.targetMeanPrice, currency)}</b></div>
+                  <p>{company.profile?.summary}</p>
                 </div>
-
-                <div>
-                  <span
-                    style={{
-                      display: 'block',
-                      fontSize: '11px',
-                      color: 'var(--kite-muted)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.03em',
-                      marginBottom: '4px',
-                    }}
-                  >
-                    Order Type
-                  </span>
-                  <div className="kite-type-pills" role="group" aria-label="Order type">
-                    {['MARKET', 'LIMIT', 'STOP_LOSS'].map((typeOption) => (
-                      <button
-                        key={typeOption}
-                        type="button"
-                        className={orderType === typeOption ? 'is-active' : ''}
-                        onClick={() => setOrderType(typeOption)}
-                      >
-                        {typeOption === 'STOP_LOSS' ? 'SL' : typeOption}
-                      </button>
-                    ))}
+              )}
+              {tab === 'fundamentals' && !company && <div className="empty-panel">Company fundamentals are unavailable.</div>}
+              {tab === 'screener' && (
+                <div className="screener-panel">
+                  <div className="screener-toolbar">
+                    <span>{market} market signals <b>{screenerResults.length}</b></span>
+                    <div className="screener-filters">
+                      {screenerFilters.map(([value, label]) => (
+                        <button key={value} className={screenerFilter === value ? 'active' : ''} onClick={() => setScreenerFilter(value)}>{label}</button>
+                      ))}
+                    </div>
+                    <button className="screener-run" onClick={runScreener} disabled={screenerLoading || !quotes.length}>{screenerLoading ? 'Scanning…' : 'Run Screener'}</button>
                   </div>
+                  {screenerLoading && <div className="empty-panel">Evaluating cached {market} watchlist quotes…</div>}
+                  {!screenerLoading && screenerResults.length === 0 && <div className="empty-panel">Run the screener to rank cached watchlist symbols by signal, regime, and RSI.</div>}
+                  {screenerResults.length > 0 && (
+                    <div className="screener-table-wrap">
+                      <table className="screener-table">
+                        <thead>
+                          <tr>
+                            {[
+                              ['symbol', 'Symbol'], ['price', 'LTP'], ['changePercent', '% Change'],
+                              ['rsi14', 'RSI(14)'], ['regime', 'Regime'], ['signal', 'Signal'], ['confidence', 'Confidence %'],
+                            ].map(([key, label]) => (
+                              <th key={key}>
+                                <button onClick={() => setScreenerSort((sort) => ({
+                                  key,
+                                  direction: sort.key === key && sort.direction === 'asc' ? 'desc' : 'asc',
+                                }))}>{label}{screenerSort.key === key ? screenerSort.direction === 'asc' ? ' ↑' : ' ↓' : ''}</button>
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {screenerRows.map((row) => (
+                            <tr key={row.symbol} className="screener-row" title={row.error || `Open ${row.symbol} in the terminal`} onClick={() => selectSymbol(row.symbol)}>
+                              <td><b>{row.symbol}</b></td>
+                              <td>{formatMoney(row.price, currency)}</td>
+                              <td className={row.changePercent >= 0 ? 'positive' : 'negative'}>{row.changePercent >= 0 ? '+' : ''}{row.changePercent.toFixed(2)}%</td>
+                              <td>{row.rsi14 == null ? '—' : row.rsi14.toFixed(2)}</td>
+                              <td><span className={`regime-badge ${String(row.regime).toLowerCase().replaceAll('_', '-')}`}>{row.regime.replaceAll('_', ' ')}</span></td>
+                              <td><span className={`study-signal ${row.signal.toLowerCase()}`}>{row.signal}</span></td>
+                              <td>{row.confidence}%</td>
+                            </tr>
+                          ))}
+                          {!screenerRows.length && <tr><td colSpan="7">No rows match this filter.</td></tr>}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
-
-                <div className="kite-order-estimate tabular-nums">
-                  <div className="kite-est-line">
-                    <span>Margin Required</span>
-                    <strong>{formatMoney(estimatedValue, currency)}</strong>
-                  </div>
-                  <div className="kite-est-line">
-                    <span>Available Cash</span>
-                    <strong>
-                      {activePortfolio ? formatMoney(activePortfolio.cashBalance, currency) : '—'}
-                    </strong>
-                  </div>
+              )}
+              {tab === 'auto' && (
+                <div className="auto-log">
+                  {autoLog.length ? autoLog.map((entry, index) => (
+                    <div key={`${entry.time}-${index}`}><span>[{entry.time}]</span>{entry.text}</div>
+                  )) : <p className="empty-log">Auto-Trade is waiting for its first scan.</p>}
                 </div>
+              )}
+            </div>
 
-                <button
-                  type="submit"
-                  className={`kite-submit-btn kite-submit-btn--${side}`}
-                  disabled={placingOrder}
-                >
-                  {placingOrder
-                    ? 'Executing…'
-                    : `${side === 'BUY' ? 'Buy' : 'Sell'} ${symbol}`}
-                </button>
-              </form>
+            <aside className="order-window">
+              <header className={side === 'BUY' ? 'buy-head' : 'sell-head'}>{side} · {symbol}</header>
+              <div className="order-options-row">
+                <div className="side-toggle">
+                  <button className={side === 'BUY' ? 'buy' : ''} onClick={() => setSide('BUY')}>BUY</button>
+                  <button className={side === 'SELL' ? 'sell' : ''} onClick={() => setSide('SELL')}>SELL</button>
+                </div>
+                <div className="order-types">
+                  {['MARKET', 'LIMIT', 'STOP_LOSS'].map((type) => (
+                    <button key={type} className={orderType === type ? 'is-active' : ''} onClick={() => setOrderType(type)}>{type === 'STOP_LOSS' ? 'SL' : type}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="order-fields">
+                <label>Qty<input value={quantity} onChange={(event) => setQuantity(event.target.value)} type="number" min="1" /></label>
+                {orderType !== 'MARKET' && <label>Price<input value={price} onChange={(event) => setPrice(event.target.value)} type="number" placeholder={activeQuote?.price || ''} /></label>}
+              </div>
+              <div className="bracket-entry-row">
+                <div className="bracket-levels">
+                  <label>SL<input value={stopLoss} onChange={(event) => setStopLoss(event.target.value)} type="number" step="any" placeholder="—" disabled={side !== 'BUY'} /></label>
+                  <label>Target<input value={target} onChange={(event) => setTarget(event.target.value)} type="number" step="any" placeholder="—" disabled={side !== 'BUY'} /></label>
+                </div>
+                <label className="setup-tag">Tag
+                  <select value={setupTag} onChange={(event) => setSetupTag(event.target.value)}>
+                    {['AI Signal', 'Breakout', 'Pullback', 'Manual'].map((tag) => <option key={tag}>{tag}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="risk-tools-row">
+                <div className="risk-chips" aria-label="Risk percentage">
+                  {[0.5, 1, 2].map((percent) => (
+                    <button key={percent} className={riskPercent === percent ? 'active' : ''} onClick={() => selectRiskSize(percent)}>{percent}%</button>
+                  ))}
+                </div>
+              </div>
+              <div className="risk-summary">
+                <span>Value <b>{formatMoney((Number(quantity) || 0) * orderEntryPrice, currency)}</b></span>
+                <span>Risk @ SL <b>{riskPerShare > 0 ? formatMoney(estimatedRisk, currency) : '—'}</b></span>
+                <span>R:R <b>{rewardRisk == null ? '—' : `${rewardRisk.toFixed(2)}:1`}</b></span>
+              </div>
+              <button className={`submit-order ${side === 'BUY' ? 'buy-submit' : 'sell-submit'}`} onClick={submitOrder} disabled={placingOrder || !activePortfolio}>
+                {placingOrder ? 'Placing…' : `${side} ${symbol}`}
+              </button>
             </aside>
           </div>
-        </main>
+        </section>
       </div>
-    </div>
+      {commandOpen && (
+        <div className="command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCommandOpen(false); }}>
+          <section className="command-palette" role="dialog" aria-modal="true" aria-label="Command palette">
+            <header><b>Command Palette</b><kbd>ESC</kbd></header>
+            <div className="command-search-row">
+              <input
+                ref={commandInputRef}
+                value={commandQuery}
+                onChange={(event) => {
+                  setCommandQuery(event.target.value);
+                  if (!event.target.value.trim()) {
+                    setCommandResults([]);
+                    setCommandError('');
+                  }
+                }}
+                placeholder="Search any NSE / US symbol or action…"
+              />
+              <div className="command-market-switch">
+                {['IN', 'US'].map((value) => (
+                  <button key={value} className={commandMarket === value ? 'active' : ''} onClick={() => setCommandMarket(value)}>{value}</button>
+                ))}
+              </div>
+            </div>
+            <div className="command-section-label">Actions</div>
+            <div className="command-actions">
+              <button onClick={() => { setCommandOpen(false); evaluate(); }}><span>Evaluate active symbol</span><kbd>↵</kbd></button>
+              <button onClick={() => { changeMarket('IN'); setCommandOpen(false); }}><span>Switch market to India · NSE</span><kbd>IN</kbd></button>
+              <button onClick={() => { changeMarket('US'); setCommandOpen(false); }}><span>Switch market to US · NASDAQ</span><kbd>US</kbd></button>
+              <button onClick={() => { toggleAutoTrade(); setCommandOpen(false); }}><span>{autoTrade ? 'Disable' : 'Enable'} Auto-Trade</span><kbd>A</kbd></button>
+            </div>
+            {(commandResults.length > 0 || commandError) && <div className="command-section-label">Symbols · {commandMarket}</div>}
+            {commandError && <p className="command-error">{commandError}</p>}
+            <div className="command-symbol-results">
+              {commandResults.map((result) => (
+                <button key={`${commandMarket}-${result.yahooSymbol}`} onClick={() => selectCommandSymbol(result.symbol)}>
+                  <b>{result.symbol}</b><span>{result.name}</span><kbd>Open</kbd>
+                </button>
+              ))}
+              {commandQuery.trim().length > 0 && !commandResults.length && !commandError && <p>Searching symbols…</p>}
+            </div>
+            <footer>Navigate to a symbol · Ctrl+K / Cmd+K to toggle</footer>
+          </section>
+        </div>
+      )}
+    </main>
   );
 }

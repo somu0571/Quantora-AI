@@ -1,19 +1,44 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+const TOKEN_KEYS = ['token', 'authToken', 'accessToken', 'quantora_token'];
 
 export function getStoredToken() {
-  return localStorage.getItem('quantora_token');
+  return localStorage.getItem('token')
+    || localStorage.getItem('authToken')
+    || localStorage.getItem('accessToken')
+    || localStorage.getItem('quantora_token');
 }
 
 export function setStoredToken(token) {
-  if (token) {
-    localStorage.setItem('quantora_token', token);
-  } else {
-    localStorage.removeItem('quantora_token');
+  TOKEN_KEYS.forEach((key) => {
+    localStorage.removeItem(key);
+  });
+  if (token) localStorage.setItem('quantora_token', token);
+}
+
+export function isUnauthorizedError(error) {
+  return error?.status === 401 || error?.code === 'AUTH_REQUIRED';
+}
+
+function dispatchUnauthorized() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('quantora:unauthorized'));
   }
 }
 
-export async function apiRequest(endpoint, { method = 'GET', body, token } = {}) {
+export async function apiRequest(endpoint, {
+  method = 'GET',
+  body,
+  token,
+  requiresAuth = false,
+} = {}) {
   const authToken = token !== undefined ? token : getStoredToken();
+  if (requiresAuth && !authToken) {
+    const error = new Error('Authentication required');
+    error.status = 401;
+    error.code = 'AUTH_REQUIRED';
+    dispatchUnauthorized();
+    throw error;
+  }
   const headers = {
     'Content-Type': 'application/json',
   };
@@ -31,6 +56,7 @@ export async function apiRequest(endpoint, { method = 'GET', body, token } = {})
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    if (requiresAuth && response.status === 401) dispatchUnauthorized();
     const error = new Error(data.error || `Request failed with status ${response.status}`);
     error.status = response.status;
     throw error;

@@ -11,11 +11,100 @@ function roundQty(value) {
   return Number(Number(value).toFixed(6));
 }
 
-async function executePaperOrder({ userId, portfolioId, symbol, side, type = 'MARKET', quantity, price }) {
+function normalizeOptionalPrice(value, fieldName) {
+  if (value === undefined || value === null || value === '') return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    const err = new Error(`${fieldName} must be a positive number`);
+    err.statusCode = 400;
+    throw err;
+  }
+  return parsed;
+}
+
+function normalizeSetupTag(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return null;
+  const setupTag = String(value).trim();
+  if (setupTag.length > 100) {
+    const err = new Error('setupTag must be 100 characters or fewer');
+    err.statusCode = 400;
+    throw err;
+  }
+  return setupTag;
+}
+
+function getBracketExitReason(position, price) {
+  const currentPrice = Number(price);
+  if (!Number.isFinite(currentPrice) || currentPrice <= 0) return null;
+  if (position.stopLoss != null && currentPrice <= Number(position.stopLoss)) return 'SL_HIT';
+  if (position.target != null && currentPrice >= Number(position.target)) return 'TARGET_HIT';
+  return null;
+}
+
+function summarizeSetupTagPerformance(orders) {
+  const statsByTag = new Map();
+  for (const order of orders) {
+    const setupTag = String(order.setupTag || '').trim();
+    if (order.realizedPnl === null || order.realizedPnl === undefined) continue;
+    const realizedPnl = Number(order.realizedPnl);
+    if (!setupTag || !Number.isFinite(realizedPnl)) continue;
+
+    const stats = statsByTag.get(setupTag) || {
+      setupTag,
+      trades: 0,
+      wins: 0,
+      losses: 0,
+      breakeven: 0,
+      realizedPnl: 0,
+    };
+    stats.trades += 1;
+    stats.realizedPnl += realizedPnl;
+    if (realizedPnl > 0) stats.wins += 1;
+    else if (realizedPnl < 0) stats.losses += 1;
+    else stats.breakeven += 1;
+    statsByTag.set(setupTag, stats);
+  }
+
+  return Array.from(statsByTag.values())
+    .map((stats) => ({
+      ...stats,
+      winRate: stats.trades ? Number(((stats.wins / stats.trades) * 100).toFixed(2)) : 0,
+      realizedPnl: roundMoney(stats.realizedPnl),
+    }))
+    .sort((a, b) => b.trades - a.trades || a.setupTag.localeCompare(b.setupTag));
+}
+
+async function executePaperOrder({
+  userId,
+  portfolioId,
+  symbol,
+  side,
+  type = 'MARKET',
+  quantity,
+  price,
+  stopLoss,
+  target,
+  setupTag,
+  allowShort = false,
+}) {
   const normalizedSide = String(side || '').toUpperCase().trim();
   const normalizedType = String(type || 'MARKET').toUpperCase().trim();
   const normalizedSymbol = String(symbol || '').toUpperCase().trim();
   const qty = Number(quantity);
+  const requestedStopLoss = normalizeOptionalPrice(stopLoss, 'stopLoss');
+  const requestedTarget = normalizeOptionalPrice(target, 'target');
+  const requestedSetupTag = normalizeSetupTag(setupTag);
+
+  if (typeof allowShort !== 'boolean') {
+    const err = new Error('allowShort must be a boolean');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (allowShort) {
+    const err = new Error('Short selling is not supported by paper trading; allowShort must be false');
+    err.statusCode = 400;
+    throw err;
+  }
 
   if (!['BUY', 'SELL'].includes(normalizedSide)) {
     const err = new Error('Order side must be BUY or SELL');
@@ -72,31 +161,76 @@ async function executePaperOrder({ userId, portfolioId, symbol, side, type = 'MA
       throw err;
     }
 
-    portfolio.cashBalance = roundMoney(portfolio.cashBalance - totalValue);
-    await portfolio.save();
-
     let position = await Position.findOne({
       portfolioId: portfolio._id,
       symbol: normalizedSymbol,
     });
 
+    const newQuantity = roundQty((position ? Number(position.quantity) : 0) + roundedQty);
+    const newAveragePrice = position
+      ? roundMoney(
+          (Number(position.quantity) * Number(position.avgBuyPrice) + totalValue) / newQuantity
+        )
+      : executionPrice;
+    const effectiveStopLoss = requestedStopLoss ?? (position ? position.stopLoss : null);
+    const effectiveTarget = requestedTarget ?? (position ? position.target : null);
+    const effectiveSetupTag = requestedSetupTag ?? position?.setupTag ?? 'Manual';
+
+    if (position && position.setupTag && requestedSetupTag && position.setupTag !== requestedSetupTag) {
+      const err = new Error(
+        'A different setupTag cannot be assigned while adding to an existing position; close it first'
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (effectiveStopLoss !== null && effectiveStopLoss >= newAveragePrice) {
+      const err = new Error('stopLoss must be below the position average buy price');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (effectiveTarget !== null && effectiveTarget <= newAveragePrice) {
+      const err = new Error('target must be above the position average buy price');
+      err.statusCode = 400;
+      throw err;
+    }
+
     if (!position) {
       position = await Position.create({
         portfolioId: portfolio._id,
         symbol: normalizedSymbol,
-        quantity: roundedQty,
-        avgBuyPrice: executionPrice,
+        quantity: newQuantity,
+        avgBuyPrice: newAveragePrice,
+        stopLoss: effectiveStopLoss,
+        target: effectiveTarget,
+        setupTag: effectiveSetupTag,
       });
     } else {
-      const prevQty = Number(position.quantity);
-      const prevCost = prevQty * Number(position.avgBuyPrice);
-      const newQty = roundQty(prevQty + roundedQty);
-      const newAvg = roundMoney((prevCost + totalValue) / newQty);
-
-      position.quantity = newQty;
-      position.avgBuyPrice = newAvg;
-      await position.save();
+      position = await Position.findOneAndUpdate(
+        { _id: position._id, exitInProgress: { $ne: true } },
+        {
+          $set: {
+            quantity: newQuantity,
+            avgBuyPrice: newAveragePrice,
+            stopLoss: effectiveStopLoss,
+            target: effectiveTarget,
+            setupTag: effectiveSetupTag,
+          },
+        },
+        { new: true }
+      );
+      if (!position) {
+        const err = new Error('Position is currently exiting; try again after it closes');
+        err.statusCode = 409;
+        throw err;
+      }
     }
+
+    const updatedPortfolio = await Portfolio.findOneAndUpdate(
+      { _id: portfolio._id },
+      { $inc: { cashBalance: -totalValue } },
+      { new: true }
+    );
 
     const order = await Order.create({
       userId,
@@ -109,10 +243,13 @@ async function executePaperOrder({ userId, portfolioId, symbol, side, type = 'MA
       quantity: roundedQty,
       price: normalizedType === 'MARKET' ? null : executionPrice,
       filledPrice: executionPrice,
+      stopLoss: effectiveStopLoss,
+      target: effectiveTarget,
+      setupTag: effectiveSetupTag,
       status: 'FILLED',
     });
 
-    return { order, portfolio, position };
+    return { order, portfolio: updatedPortfolio, position };
   }
 
   // SELL flow
@@ -124,24 +261,47 @@ async function executePaperOrder({ userId, portfolioId, symbol, side, type = 'MA
   if (!position || Number(position.quantity) < roundedQty) {
     const availableQty = position ? Number(position.quantity) : 0;
     const err = new Error(
-      `Insufficient ${normalizedSymbol} position: trying to sell ${roundedQty}, available ${availableQty}`
+      `Short selling is not supported. SELL orders must be covered by an existing long position; trying to sell ${roundedQty} ${normalizedSymbol}, available ${availableQty}`
     );
     err.statusCode = 400;
     throw err;
   }
 
-  const remainingQty = roundQty(Number(position.quantity) - roundedQty);
-  portfolio.cashBalance = roundMoney(portfolio.cashBalance + totalValue);
-  await portfolio.save();
-
-  let updatedPosition = null;
-  if (remainingQty === 0) {
-    await Position.deleteOne({ _id: position._id });
-  } else {
-    position.quantity = remainingQty;
-    await position.save();
-    updatedPosition = position;
+  if (position.exitInProgress) {
+    const err = new Error('Position is currently exiting; try again after it closes');
+    err.statusCode = 409;
+    throw err;
   }
+
+  const updatedPosition = await Position.findOneAndUpdate(
+    {
+      _id: position._id,
+      quantity: { $gte: roundedQty },
+      exitInProgress: { $ne: true },
+    },
+    { $inc: { quantity: -roundedQty } },
+    { new: true }
+  );
+  if (!updatedPosition) {
+    const err = new Error(
+      'Position changed before the SELL could be filled; short selling is not supported'
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const remainingQty = roundQty(Number(updatedPosition.quantity));
+  let openPosition = updatedPosition;
+  if (remainingQty <= 0) {
+    await Position.deleteOne({ _id: updatedPosition._id, quantity: { $lte: 0 } });
+    openPosition = null;
+  }
+
+  const updatedPortfolio = await Portfolio.findOneAndUpdate(
+    { _id: portfolio._id },
+    { $inc: { cashBalance: totalValue } },
+    { new: true }
+  );
 
   const order = await Order.create({
     userId,
@@ -154,16 +314,184 @@ async function executePaperOrder({ userId, portfolioId, symbol, side, type = 'MA
     quantity: roundedQty,
     price: normalizedType === 'MARKET' ? null : executionPrice,
     filledPrice: executionPrice,
+    stopLoss: position.stopLoss ?? requestedStopLoss,
+    target: position.target ?? requestedTarget,
+    setupTag: position.setupTag ?? requestedSetupTag ?? 'Manual',
+    realizedPnl: roundMoney((executionPrice - Number(position.avgBuyPrice)) * roundedQty),
     status: 'FILLED',
   });
 
-  return { order, portfolio, position: updatedPosition };
+  return { order, portfolio: updatedPortfolio, position: openPosition };
+}
+
+async function getBracketWatchlist() {
+  const positions = await Position.find({
+    quantity: { $gt: 0 },
+    $or: [{ stopLoss: { $ne: null } }, { target: { $ne: null } }],
+  })
+    .select('portfolioId symbol')
+    .lean();
+  if (positions.length === 0) return { IN: [], US: [] };
+
+  const portfolios = await Portfolio.find({
+    _id: { $in: positions.map((position) => position.portfolioId) },
+    mode: 'PAPER',
+  })
+    .select('_id market')
+    .lean();
+  const marketByPortfolio = new Map(
+    portfolios.map((portfolio) => [String(portfolio._id), portfolio.market])
+  );
+  const symbols = { IN: new Set(), US: new Set() };
+  for (const position of positions) {
+    const market = marketByPortfolio.get(String(position.portfolioId));
+    if (market) symbols[market].add(position.symbol);
+  }
+  return { IN: Array.from(symbols.IN), US: Array.from(symbols.US) };
+}
+
+async function closePositionForBracket(position, price, exitReason) {
+  const claimed = await Position.findOneAndUpdate(
+    {
+      _id: position._id,
+      quantity: { $gt: 0 },
+      exitInProgress: { $ne: true },
+    },
+    { $set: { exitInProgress: true, exitLockAt: new Date() } },
+    { new: true }
+  );
+  if (!claimed) return null;
+
+  if (getBracketExitReason(claimed, price) !== exitReason) {
+    await Position.updateOne(
+      { _id: claimed._id, exitInProgress: true },
+      { $set: { exitInProgress: false, exitLockAt: null } }
+    );
+    return null;
+  }
+
+  let orderCreated = false;
+  try {
+    const portfolio = await Portfolio.findById(claimed.portfolioId);
+    if (!portfolio) throw new Error('Portfolio not found for bracket exit');
+    if (portfolio.mode !== 'PAPER') {
+      throw new Error('Bracket exits are only supported for PAPER portfolios');
+    }
+
+    const quantity = roundQty(Number(claimed.quantity));
+    const proceeds = roundMoney(Number(price) * quantity);
+    const order = await Order.create({
+      userId: portfolio.userId,
+      portfolioId: portfolio._id,
+      symbol: claimed.symbol,
+      market: portfolio.market,
+      mode: 'PAPER',
+      side: 'SELL',
+      type: 'MARKET',
+      quantity,
+      filledPrice: Number(price),
+      stopLoss: claimed.stopLoss,
+      target: claimed.target,
+      setupTag: claimed.setupTag,
+      realizedPnl: roundMoney((Number(price) - Number(claimed.avgBuyPrice)) * quantity),
+      exitReason,
+      bracketPositionId: claimed._id,
+      status: 'FILLED',
+    });
+    orderCreated = true;
+
+    const updatedPortfolio = await Portfolio.findOneAndUpdate(
+      { _id: portfolio._id },
+      { $inc: { cashBalance: proceeds } },
+      { new: true }
+    );
+    if (!updatedPortfolio) throw new Error('Portfolio not found for bracket exit');
+    await Position.deleteOne({ _id: claimed._id, exitInProgress: true });
+    return { order, portfolio: updatedPortfolio, position: null };
+  } catch (err) {
+    if (!orderCreated) {
+      await Position.updateOne(
+        { _id: claimed._id, exitInProgress: true },
+        { $set: { exitInProgress: false, exitLockAt: null } }
+      );
+    }
+    throw err;
+  }
+}
+
+async function handleMarketTicks(quotesByMarket = {}) {
+  const prices = new Map();
+  for (const market of ['IN', 'US']) {
+    for (const quote of quotesByMarket[market] || []) {
+      const price = Number(quote.price);
+      if (
+        quote.source === 'yahoo-finance' &&
+        Number.isFinite(price) &&
+        price > 0 &&
+        quote.symbol
+      ) {
+        prices.set(`${market}:${String(quote.symbol).toUpperCase()}`, price);
+      }
+    }
+  }
+
+  if (prices.size === 0) return;
+  const positions = await Position.find({
+    quantity: { $gt: 0 },
+    $or: [{ stopLoss: { $ne: null } }, { target: { $ne: null } }],
+  }).lean();
+  const portfolios = await Portfolio.find({
+    _id: { $in: positions.map((position) => position.portfolioId) },
+    mode: 'PAPER',
+  })
+    .select('_id market')
+    .lean();
+  const portfolioMarkets = new Map(
+    portfolios.map((portfolio) => [String(portfolio._id), portfolio.market])
+  );
+
+  await Promise.all(
+    positions.map(async (position) => {
+      const market = portfolioMarkets.get(String(position.portfolioId));
+      const price = prices.get(`${market}:${position.symbol}`);
+      const exitReason = getBracketExitReason(position, price);
+      if (!exitReason) return;
+      try {
+        await closePositionForBracket(position, price, exitReason);
+      } catch (err) {
+        console.error(`Bracket exit failed for ${position.symbol}:`, err.message);
+      }
+    })
+  );
 }
 
 async function getUserPortfoliosWithPositions(userId) {
   const portfolios = await Portfolio.find({ userId }).lean();
   const portfolioIds = portfolios.map((p) => p._id);
-  const positions = await Position.find({ portfolioId: { $in: portfolioIds } }).lean();
+  const positions = await Position.find({ portfolioId: { $in: portfolioIds } })
+    .select('-exitInProgress -exitLockAt')
+    .lean();
+  const realizedTotals = portfolioIds.length
+    ? await Order.aggregate([
+        {
+          $match: {
+            portfolioId: { $in: portfolioIds },
+            side: 'SELL',
+            status: 'FILLED',
+            realizedPnl: { $ne: null },
+          },
+        },
+        {
+          $group: {
+            _id: '$portfolioId',
+            realizedPnl: { $sum: '$realizedPnl' },
+          },
+        },
+      ])
+    : [];
+  const realizedByPortfolio = new Map(
+    realizedTotals.map((item) => [String(item._id), Number(item.realizedPnl) || 0])
+  );
 
   const portfolioMarketMap = new Map(
     portfolios.map((p) => [String(p._id), p.market])
@@ -217,12 +545,25 @@ async function getUserPortfoliosWithPositions(userId) {
       pPositions.reduce((sum, item) => sum + item.marketValue, 0)
     );
     const totalEquity = roundMoney(Number(p.cashBalance) + positionsValue);
+    const realizedPnl = roundMoney(realizedByPortfolio.get(String(p._id)) || 0);
+    const unrealizedPnl = roundMoney(
+      pPositions.reduce((sum, item) => sum + Number(item.unrealizedPnl || 0), 0)
+    );
+    const totalPnl = roundMoney(realizedPnl + unrealizedPnl);
+    const startingCapital = Number(p.startingCapital) > 0
+      ? Number(p.startingCapital)
+      : p.market === 'IN' ? 1000000 : 100000;
 
     return {
       ...p,
       positions: pPositions,
       positionsValue,
       totalEquity,
+      startingCapital,
+      realizedPnl,
+      unrealizedPnl,
+      totalPnl,
+      totalPnlPercent: roundMoney((totalPnl / startingCapital) * 100),
     };
   });
 }
@@ -235,8 +576,38 @@ async function getUserOrders(userId, portfolioId) {
   return Order.find(filter).sort({ createdAt: -1 }).lean();
 }
 
+async function getSetupTagPerformance(userId, portfolioId) {
+  const filter = { userId };
+  if (portfolioId) {
+    const portfolio = await Portfolio.findOne({ _id: portfolioId, userId }).select('_id').lean();
+    if (!portfolio) {
+      const err = new Error('Portfolio not found for this user');
+      err.statusCode = 404;
+      throw err;
+    }
+    filter.portfolioId = portfolio._id;
+  }
+
+  const orders = await Order.find({
+    ...filter,
+    mode: 'PAPER',
+    side: 'SELL',
+    status: 'FILLED',
+    setupTag: { $nin: [null, ''] },
+    realizedPnl: { $ne: null },
+  })
+    .select('setupTag realizedPnl')
+    .lean();
+  return summarizeSetupTagPerformance(orders);
+}
+
 module.exports = {
   executePaperOrder,
   getUserPortfoliosWithPositions,
   getUserOrders,
+  getBracketWatchlist,
+  handleMarketTicks,
+  getSetupTagPerformance,
+  getBracketExitReason,
+  summarizeSetupTagPerformance,
 };

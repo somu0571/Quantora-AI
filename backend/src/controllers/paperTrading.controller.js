@@ -11,7 +11,18 @@ async function getPortfolios(req, res, next) {
 
 async function placeOrder(req, res, next) {
   try {
-    const { portfolioId, symbol, side, type, quantity, price } = req.body;
+    const {
+      portfolioId,
+      symbol,
+      side,
+      type,
+      quantity,
+      price,
+      stopLoss,
+      target,
+      setupTag,
+      allowShort = false,
+    } = req.body;
     const result = await paperEngine.executePaperOrder({
       userId: req.user.userId,
       portfolioId,
@@ -20,6 +31,10 @@ async function placeOrder(req, res, next) {
       type,
       quantity,
       price,
+      stopLoss,
+      target,
+      setupTag,
+      allowShort,
     });
     return res.status(201).json(result);
   } catch (err) {
@@ -36,8 +51,21 @@ async function listOrders(req, res, next) {
   }
 }
 
+async function getSetupTagStats(req, res, next) {
+  try {
+    const stats = await paperEngine.getSetupTagPerformance(
+      req.user.userId,
+      req.query.portfolioId
+    );
+    return res.status(200).json({ stats });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   getPortfolios,
   placeOrder,
   listOrders,
+  getSetupTagStats,
 };

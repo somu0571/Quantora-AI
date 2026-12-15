@@ -17,10 +17,11 @@ export async function fetchQuoteBySymbol(symbol, market) {
   return data.quote;
 }
 
-export async function fetchSymbolHistory(symbol, market, limit = 40) {
+export async function fetchSymbolHistory(symbol, market, limit = 40, interval = '15m') {
   const params = new URLSearchParams({
     symbol,
     limit: String(limit),
+    interval,
   });
   if (market) params.set('market', market);
   const data = await apiRequest(`/market/history?${params.toString()}`);

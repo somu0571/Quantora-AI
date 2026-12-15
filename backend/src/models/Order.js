@@ -13,6 +13,12 @@ const orderSchema = new mongoose.Schema(
     quantity: { type: Number, required: true },
     price: { type: Number, default: null },
     filledPrice: { type: Number, default: null },
+    stopLoss: { type: Number, default: null },
+    target: { type: Number, default: null },
+    setupTag: { type: String, trim: true, maxlength: 100, default: 'Manual' },
+    realizedPnl: { type: Number, default: null },
+    exitReason: { type: String, enum: ['SL_HIT', 'TARGET_HIT'], default: null },
+    bracketPositionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Position' },
     status: {
       type: String,
       enum: ['PENDING', 'OPEN', 'FILLED', 'CANCELLED', 'REJECTED'],
@@ -21,5 +27,7 @@ const orderSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+orderSchema.index({ bracketPositionId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Order', orderSchema);

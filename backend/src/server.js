@@ -9,6 +9,7 @@ const connectDB = require('./config/db');
 const authRoutes = require('./routes/auth.routes');
 const marketRoutes = require('./routes/market.routes');
 const paperTradingRoutes = require('./routes/paperTrading.routes');
+const paperEngine = require('./paper-trading/paperEngine');
 const { attachMarketWebSocket } = require('./ws/marketSocket');
 
 let marketService = null;
@@ -57,7 +58,7 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 4000;
 const server = http.createServer(app);
 
-attachMarketWebSocket(server, marketService);
+attachMarketWebSocket(server, marketService, paperEngine);
 
 connectDB()
   .then(() => {
