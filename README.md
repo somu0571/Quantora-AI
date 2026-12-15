@@ -22,26 +22,44 @@ Quantora AI is a quantitative **paper-trading workstation** for India's NSE mark
 
 ## Product overview
 
+### Public landing page
+
+The public `/` page introduces the workstation and includes:
+
+- A live quote strip for RELIANCE, TCS, HDFCBANK, INFY, AAPL, and NVDA.
+- An interactive mini-terminal preview for RELIANCE, INFY, NVDA, and AAPL, with timeframe selection, OHLC candles, LTP/target/stop lines, and a compact signal summary.
+- Capability cards for the Kite-style workstation, fundamentals, signal engine, Auto-Trade, backtesting, and portfolio health; market/session metrics; and a footer call to action.
+- Sign-in/account links that route authenticated users to the terminal when already signed in.
+
 ### Trading terminal
 
-The protected `/terminal` page provides a three-pane workstation:
+The protected `/terminal` page provides a three-pane workstation with an account and P&L strip:
 
-- **Marketwatch:** search and select NSE/US symbols, view quotes, and page through the watchlist.
-- **Chart stage:** review Yahoo Finance OHLC history with candlesticks, volume, timeframes, and signal/entry levels.
-- **Order ticket:** configure a paper order's market, limit, or stop-loss type; set bracket levels and setup tags.
-- **Activity dock:** inspect positions, orders, fundamentals, screener results, and the Auto-Trade log.
+- **Navigation and account strip:** switch `IN`/`US` markets, navigate Terminal/AI Lab/Portfolio, view feed status, account controls, available cash, used margin, equity, and realized/unrealized/total P&L.
+- **Marketwatch:** search symbols, page through up to five watchlist pages, inspect quote changes, and use the selected-symbol BUY, SELL, or AI quick action.
+- **Chart stage:** review Yahoo Finance OHLC candlesticks and volume; switch `1m`, `5m`, `15m`, `1h`, or `1d` intervals; use chart fit, live price, and AI target/stop/entry lines.
+- **AI study bar:** inspect signal, confidence, regime, RSI, ATR, and suggested SL/target/quantity. Expand rationale and secondary indicators or view multi-timeframe confluence for `1m`, `5m`, `15m`, and `1h`.
+- **Center tabs:** switch among Chart, AI Signal & MTF, and Risk & Sizing. Risk sizing shows entry, stop, target, estimated risk, reward/risk, and suggested quantity.
+- **Right-pane tabs:** open the Order Ticket, AI Quant summary, or quick Screener. The ticket supports BUY/SELL selection, quantity/value, order type, optional bracket/tag controls, risk presets, and submission feedback.
+- **Activity dock:** switch among Positions, Orders, Screener, Fundamentals, and Auto-Trade Log. Position rows show live LTP/P&L and an Exit action; order rows show fill, bracket, setup, exit reason, and status.
+
+The full Screener evaluates the active market's watchlist, supports All, BUY, SELL, RSI oversold (`RSI < 30`), overbought (`RSI > 70`), and high-volatility (`HIGH_VOL_CHOP` regime or ATR ratio at least 2%) filters, sortable columns, and one-click symbol selection. Results include price/change, RSI, regime, signal, and confidence. The right-pane screener offers a compact list view.
+
+The command palette opens with `Ctrl+K` or `Cmd+K`. It can search symbols, switch markets, evaluate the active symbol, and toggle Auto-Trade. `Esc` closes the palette and expanded AI study popovers.
 
 ### Signals and automation
 
-The FastAPI service evaluates supplied price history using deterministic technical indicators, including SMA(5/15), EMA(9/21), MACD, RSI(14), an ATR-style volatility measure, and a VWAP proxy. The current implementation calculates the volatility measure from absolute close-to-close changes and the VWAP proxy as the unweighted mean of supplied closes; neither uses intraday volume. SMA/RSI rule scores determine the action, while MACD and the market-regime classifier add context. The service returns a `BUY`, `SELL`, or `HOLD` signal, a confidence estimate, rationale, and suggested risk levels. This is indicator-based analysis, not a trained or predictive machine-learning model.
+The FastAPI service evaluates supplied price history using deterministic technical indicators, including SMA(5/15), EMA(9/21), MACD line/signal/histogram, RSI(14), an ATR-style volatility measure, and a VWAP proxy. The current implementation calculates the volatility measure from absolute close-to-close changes and the VWAP proxy as the unweighted mean of supplied closes; neither uses intraday volume. SMA/RSI rule scores determine the action, while MACD and the market-regime classifier add context. The service returns a `BUY`, `SELL`, or `HOLD` signal, confidence, regime (`TRENDING`, `RANGE_BOUND`, or `HIGH_VOL_CHOP`), human-readable and structured rationale, suggested stop/target, and recommended quantity. This is indicator-based analysis, not a trained or predictive machine-learning model.
 
-Auto-Trade can scan the active symbol or watchlist and applies configured confidence, cooldown, position-count, daily-loss, and available-cash checks. Stop-loss/target brackets are evaluated by the backend when market ticks arrive. The paper engine currently does **not** support opening short positions; `SELL` orders must be covered by an open long position.
+Multi-timeframe confluence runs the signal calculation on `1m`, `5m`, `15m`, and `1h` histories. The `Why` view exposes signal rationale and secondary indicators; the AI Signal & MTF pane gives those details more room.
+
+Auto-Trade can scan the active symbol or watchlist and applies configured minimum confidence, cooldown, maximum positions, daily loss limit, and available-cash/quantity checks. Risk-sized quantity can use the signal's recommendation; otherwise the configured order quantity is bounded by cash. BUY orders receive directional stop/target defaults and the `AI Signal` setup tag. Each scan, skip, execution, and failure is recorded in Auto-Trade Log. Stop-loss/target brackets are evaluated by the backend when market ticks arrive. The paper engine currently does **not** support opening short positions; `SELL` orders must be covered by an open long position.
 
 ### Portfolio and AI Lab
 
-- **`/portfolio`:** review cash, equity, realized/unrealized/total P&L, open positions, closed-trade statistics, and setup-tag performance.
-- **`/ai-lab`:** run strategy backtests, compare parameter sets, and inspect historical replay. The current backtester has configurable short/long moving-average windows, RSI buy/sell thresholds, initial capital, and an optional ATR-style stop.
-- **`/auth`:** register, verify email OTP, sign in, reset a password, or use Google sign-in when configured.
+- **`/portfolio`:** review the active market's cash, used margin, total equity, realized/unrealized/total P&L and return, wins/win rate, India/US portfolio cards, live position rows, and empty-state terminal links. Setup Tag Performance groups closed trades by tag. AI Portfolio Health Doctor reports diversification/concentration notes and rebalancing suggestions. The bounded Order Book can filter All/BUY/SELL.
+- **`/ai-lab`:** run a historical SMA/RSI backtest, compare Current/Trend/Conservative parameter variants, inspect net return, trade count, win rate, drawdown, final equity, net P&L, and equity curve. Historical Replay steps or plays bars at `1x`, `5x`, or `20x`; a scrubber and OHLC readout allow inspection. An execution audit feed and setup-tag performance table provide additional context.
+- **`/auth`:** register with email verification OTP, sign in with email/password, reset a password by OTP, or use Google sign-in when configured. Protected pages redirect unauthenticated users to sign-in; sign-out is available from the app navigation.
 
 ## Markets and paper portfolios
 
@@ -171,14 +189,16 @@ The AI service always allows the local frontend origin shown above.
 
 ## Using the application
 
-1. Open `/` and choose **Sign In** or **Create Account**.
+1. Open `/` to inspect the market preview and platform capabilities. Choose **Sign In** or **Create Account** to continue.
 2. For email registration, configure SMTP, request an OTP, and verify it. Google sign-in is optional.
-3. After authentication, open `/terminal`, choose `IN` or `US`, and select a symbol from Marketwatch.
-4. Use **Evaluate** to request a signal. Review its confidence, indicators, regime, rationale, and bracket levels before applying it.
-5. Submit a paper order from the Order Ticket. Filled orders update cash, positions, and order history.
-6. To close an open long position, use **Exit** in the positions dock. The backend credits proceeds, records realized P&L and setup tag, and refreshes the account snapshot.
-7. Use **Auto-Trade** only after reviewing its scope and risk limits. The log shows scans, skips, executions, and errors.
-8. Open `/portfolio` to review account performance or `/ai-lab` to test strategy parameters on historical prices.
+3. In `/terminal`, choose `IN` or `US`, select a symbol from Marketwatch, or open the command palette with `Ctrl+K`/`Cmd+K` to search.
+4. Review the chart and quote, then use **Evaluate**. Inspect the signal, confidence, regime, rationale, indicators, and multi-timeframe confluence; use **Apply** to populate the ticket from a directional signal.
+5. To scan the market, open the Screener, run it, apply a filter, and sort by a result column. Select a row to load that symbol in the terminal.
+6. Submit a paper order from the Order Ticket. Set quantity and order type, and optionally expand **Risk & brackets** to enter a stop, target, setup tag, or risk preset. Filled orders update cash, positions, and order history.
+7. To close an open long position, use **Exit** in the Positions dock. The backend credits proceeds, records realized P&L and setup tag, and refreshes the account snapshot.
+8. Enable **Auto-Trade** only after reviewing its scope and risk limits. Choose active-symbol or watchlist scanning, set confidence, quantity/risk-sizing, cooldown, position and daily-loss limits, and monitor the Auto-Trade Log.
+9. Open `/portfolio` to review market-specific performance, setup-tag statistics, portfolio-health analysis, and filtered order history.
+10. Open `/ai-lab` to run a backtest, compare parameter variants, then play, pause, step, or scrub through historical bars at the selected replay speed.
 
 ### Order and risk notes
 
