@@ -21,6 +21,8 @@ export default function LivePriceChart({
   const priceLinesRef = useRef([]);
   const latestCloseRef = useRef(null);
   const liveCandleRef = useRef(null);
+  const historyInitializedRef = useRef(false);
+  const historyLengthRef = useRef(0);
 
   function clearPriceLines() {
     if (candleRef.current) {
@@ -38,8 +40,7 @@ export default function LivePriceChart({
       grid: { vertLines: { color: '#262b36' }, horzLines: { color: '#262b36' } },
       crosshair: { mode: 0 },
       rightPriceScale: { borderColor: '#262b36' },
-      timeScale: { borderColor: '#262b36', timeVisible: interval !== '1d', secondsVisible: false },
-      localization: { priceFormatter: (value) => `${currencySymbol}${Number(value).toFixed(2)}` },
+      timeScale: { borderColor: '#262b36', secondsVisible: false },
     });
     const candles = chart.addSeries(CandlestickSeries, {
       upColor: '#26a69a', downColor: '#df514c', borderUpColor: '#26a69a',
@@ -57,19 +58,30 @@ export default function LivePriceChart({
       if (!containerRef.current) return;
       const { clientWidth, clientHeight } = containerRef.current;
       if (!clientWidth || !clientHeight) return;
+      const visibleRange = chart.timeScale().getVisibleLogicalRange();
       chart.resize(clientWidth, clientHeight);
-      chart.timeScale().fitContent();
+      if (visibleRange) chart.timeScale().setVisibleLogicalRange(visibleRange);
     });
     observer.observe(containerRef.current);
     chart.resize(containerRef.current.clientWidth, containerRef.current.clientHeight);
-    chart.timeScale().fitContent();
     return () => { observer.disconnect(); chart.remove(); };
+  }, []);
+
+  useEffect(() => {
+    chartRef.current?.applyOptions({
+      timeScale: { timeVisible: interval !== '1d' },
+      localization: {
+        priceFormatter: (value) => `${currencySymbol}${Number(value).toFixed(2)}`,
+      },
+    });
   }, [currencySymbol, interval]);
 
   useEffect(() => {
     clearPriceLines();
     latestCloseRef.current = null;
     liveCandleRef.current = null;
+    historyInitializedRef.current = false;
+    historyLengthRef.current = 0;
     candleRef.current?.setData([]);
     volumeRef.current?.setData([]);
     chartRef.current?.timeScale().fitContent();
@@ -100,13 +112,34 @@ export default function LivePriceChart({
           : 'rgba(223, 81, 76, 0.22)',
       };
     }).filter(Boolean);
+    const timeScale = chartRef.current?.timeScale();
+    const visibleRange = historyInitializedRef.current
+      ? timeScale?.getVisibleLogicalRange()
+      : null;
+    const wasFollowingLatest = Boolean(
+      visibleRange && visibleRange.to >= Math.max(0, historyLengthRef.current - 2)
+    );
     clearPriceLines();
     candleRef.current.setData(candleData);
     volumeRef.current?.setData(volumeData);
     liveCandleRef.current = candleData.length ? { ...candleData[candleData.length - 1] } : null;
     latestCloseRef.current = liveCandleRef.current?.close ?? null;
-    chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
-    chartRef.current?.timeScale().fitContent();
+    if (candleData.length) {
+      if (!historyInitializedRef.current || !visibleRange) {
+        timeScale?.fitContent();
+      } else if (wasFollowingLatest) {
+        timeScale?.scrollToRealTime();
+      } else {
+        timeScale?.setVisibleLogicalRange(visibleRange);
+      }
+      if (!historyInitializedRef.current) {
+        chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
+      }
+      historyInitializedRef.current = true;
+    } else {
+      historyInitializedRef.current = false;
+    }
+    historyLengthRef.current = candleData.length;
   }, [history]);
 
   useEffect(() => {
@@ -148,8 +181,6 @@ export default function LivePriceChart({
         axisLabelVisible: true,
         title: line.title,
       }));
-    chartRef.current?.timeScale().fitContent();
-    chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
   }, [aiSignal, avgEntry, history, symbol, market, currencySymbol, interval]);
 
   useEffect(() => {

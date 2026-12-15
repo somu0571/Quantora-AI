@@ -14,15 +14,18 @@ const {
 } = require('../src/paper-trading/paperEngine');
 marketDataService.getRealQuote = originalGetRealQuote;
 
-test('bracket exits use inclusive long-position thresholds and prioritize stop loss', () => {
+test('bracket exits use direction-aware thresholds and prioritize stop loss', () => {
   assert.equal(getBracketExitReason({ stopLoss: 90, target: 110 }, 90), 'SL_HIT');
   assert.equal(getBracketExitReason({ stopLoss: 90, target: 110 }, 110), 'TARGET_HIT');
   assert.equal(getBracketExitReason({ stopLoss: 110, target: 110 }, 110), 'SL_HIT');
   assert.equal(getBracketExitReason({ stopLoss: 90, target: 110 }, 100), null);
   assert.equal(getBracketExitReason({ stopLoss: 90 }, 0), null);
+  assert.equal(getBracketExitReason({ quantity: -2, stopLoss: 110, target: 90 }, 110), 'SL_HIT');
+  assert.equal(getBracketExitReason({ quantity: -2, stopLoss: 110, target: 90 }, 90), 'TARGET_HIT');
+  assert.equal(getBracketExitReason({ quantity: -2, stopLoss: 110, target: 90 }, 100), null);
 });
 
-test('setup-tag statistics aggregate realized SELL PnL and calculate win rate', () => {
+test('setup-tag statistics aggregate realized close PnL and calculate win rate', () => {
   assert.deepEqual(
     summarizeSetupTagPerformance([
       { setupTag: 'breakout', realizedPnl: 12.5 },
@@ -116,9 +119,134 @@ test('paper SELL accepts optional bracket and setup metadata while inheriting en
   assert.equal(result.order.target, 120);
   assert.equal(result.order.setupTag, 'AI Signal');
   assert.equal(result.order.realizedPnl, 50);
+  assert.equal(result.order.closedQty, 5);
+  assert.equal(result.order.avgPrice, 90);
+  assert.equal(result.order.exitPrice, 100);
+  assert.ok(result.order.closedAt instanceof Date);
   assert.equal(result.order.status, 'FILLED');
   assert.equal(cashAdjustment, 500);
   assert.equal(result.position.quantity, 5);
+});
+
+test('paper BUY covers an existing short and persists its realized close details', async (t) => {
+  const methods = [
+    [Portfolio, 'findOne'],
+    [Portfolio, 'findOneAndUpdate'],
+    [Position, 'findOne'],
+    [Position, 'findOneAndUpdate'],
+    [Position, 'deleteOne'],
+    [Order, 'create'],
+  ];
+  const originals = methods.map(([model, method]) => model[method]);
+  t.after(() => methods.forEach(([model, method], index) => {
+    model[method] = originals[index];
+  }));
+  const position = {
+    _id: 'short-position-1',
+    quantity: -4,
+    avgBuyPrice: 110,
+    stopLoss: 120,
+    target: 90,
+    setupTag: 'AI Signal',
+    exitInProgress: false,
+  };
+  Portfolio.findOne = async () => ({
+    _id: 'portfolio-1',
+    userId: 'user-1',
+    market: 'US',
+    currency: 'USD',
+    mode: 'PAPER',
+    cashBalance: 1000,
+  });
+  let cashAdjustment = 0;
+  Portfolio.findOneAndUpdate = async (_filter, update) => {
+    cashAdjustment = update.$inc.cashBalance;
+    return { cashBalance: 600 };
+  };
+  Position.findOne = async () => position;
+  Position.findOneAndUpdate = async () => ({ ...position, quantity: 0 });
+  Position.deleteOne = async () => ({ deletedCount: 1 });
+  Order.create = async (order) => order;
+
+  const result = await executePaperOrder({
+    userId: 'user-1',
+    portfolioId: 'portfolio-1',
+    symbol: 'AAPL',
+    market: 'US',
+    side: 'BUY',
+    quantity: 4,
+  });
+
+  assert.equal(result.order.side, 'BUY');
+  assert.equal(result.order.realizedPnl, 40);
+  assert.equal(result.order.closedQty, 4);
+  assert.equal(result.order.avgPrice, 110);
+  assert.equal(result.order.exitPrice, 100);
+  assert.equal(result.order.setupTag, 'AI Signal');
+  assert.equal(result.position, null);
+  assert.equal(cashAdjustment, -400);
+});
+
+test('short bracket exits buy to cover and debit cash at the exit price', async (t) => {
+  const methods = [
+    [Portfolio, 'find'],
+    [Portfolio, 'findById'],
+    [Portfolio, 'findOneAndUpdate'],
+    [Position, 'find'],
+    [Position, 'findOneAndUpdate'],
+    [Position, 'deleteOne'],
+    [Order, 'create'],
+  ];
+  const originals = methods.map(([model, method]) => model[method]);
+  t.after(() => methods.forEach(([model, method], index) => {
+    model[method] = originals[index];
+  }));
+  const position = {
+    _id: 'short-position-1',
+    portfolioId: 'portfolio-1',
+    symbol: 'AAPL',
+    quantity: -2,
+    avgBuyPrice: 100,
+    stopLoss: 110,
+    target: 90,
+    setupTag: 'Manual',
+    exitInProgress: false,
+  };
+  Position.find = () => ({ lean: async () => [position] });
+  Position.findOneAndUpdate = async () => ({ ...position, exitInProgress: true });
+  Position.deleteOne = async () => ({ deletedCount: 1 });
+  Portfolio.find = () => ({
+    select: () => ({ lean: async () => [{ _id: 'portfolio-1', market: 'US' }] }),
+  });
+  Portfolio.findById = async () => ({
+    _id: 'portfolio-1',
+    userId: 'user-1',
+    market: 'US',
+    mode: 'PAPER',
+  });
+  let cashAdjustment = 0;
+  Portfolio.findOneAndUpdate = async (_filter, update) => {
+    cashAdjustment = update.$inc.cashBalance;
+    return { cashBalance: 780 };
+  };
+  let bracketOrder;
+  Order.create = async (order) => {
+    bracketOrder = order;
+    return order;
+  };
+
+  const { handleMarketTicks } = require('../src/paper-trading/paperEngine');
+  await handleMarketTicks({
+    US: [{ symbol: 'AAPL', price: 110, source: 'yahoo-finance' }],
+  });
+
+  assert.equal(cashAdjustment, -220);
+  assert.equal(bracketOrder.side, 'BUY');
+  assert.equal(bracketOrder.realizedPnl, -20);
+  assert.equal(bracketOrder.closedQty, 2);
+  assert.equal(bracketOrder.avgPrice, 100);
+  assert.equal(bracketOrder.exitPrice, 110);
+  assert.equal(bracketOrder.exitReason, 'SL_HIT');
 });
 
 test('manual paper BUY defaults blank brackets and tags to valid entry levels', async (t) => {
@@ -187,7 +315,10 @@ test('portfolio snapshots include realized, signed unrealized, and total PnL', a
   Position.find = () => ({
     select: () => ({ lean: async () => positions }),
   });
-  Order.aggregate = async () => [{ _id: 'in-portfolio', realizedPnl: 100 }];
+  Order.aggregate = async (pipeline) => {
+    assert.equal(pipeline[0].$match.side, undefined);
+    return [{ _id: 'in-portfolio', realizedPnl: 100 }];
+  };
 
   const result = await getUserPortfoliosWithPositions('user-1');
   const inPortfolio = result.find((portfolio) => portfolio.market === 'IN');

@@ -40,7 +40,7 @@ The protected `/terminal` page provides a three-pane workstation with an account
 - **Chart stage:** review Yahoo Finance OHLC candlesticks and volume; switch `1m`, `5m`, `15m`, `1h`, or `1d` intervals; use chart fit, live price, and AI target/stop/entry lines.
 - **AI study bar:** inspect signal, confidence, regime, RSI, ATR, and suggested SL/target/quantity. Expand rationale and secondary indicators or view multi-timeframe confluence for `1m`, `5m`, `15m`, and `1h`.
 - **Center tabs:** switch among Chart, AI Signal & MTF, and Risk & Sizing. Risk sizing shows entry, stop, target, estimated risk, reward/risk, and suggested quantity.
-- **Right-pane tabs:** open the Order Ticket, AI Quant summary, or quick Screener. The ticket supports BUY/SELL selection, quantity/value, order type, optional bracket/tag controls, risk presets, and submission feedback.
+- **Right-pane tabs:** open the Order Ticket, AI Quant summary, or quick Screener. The ticket supports BUY/SELL selection, quantity/value, order type, directional bracket controls, risk presets, and submission feedback. Manual orders are tagged `Manual`; Auto-Trade orders are tagged `AI Signal`.
 - **Activity dock:** switch among Positions, Orders, Screener, Fundamentals, and Auto-Trade Log. Position rows show live LTP/P&L and an Exit action; order rows show fill, bracket, setup, exit reason, and status.
 
 The full Screener evaluates the active market's watchlist, supports All, BUY, SELL, RSI oversold (`RSI < 30`), overbought (`RSI > 70`), and high-volatility (`HIGH_VOL_CHOP` regime or ATR ratio at least 2%) filters, sortable columns, and one-click symbol selection. Results include price/change, RSI, regime, signal, and confidence. The right-pane screener offers a compact list view.
@@ -55,7 +55,7 @@ The model ensemble reports XGBoost and LightGBM directional probabilities, an op
 
 Multi-timeframe confluence runs the signal calculation on `1m`, `5m`, `15m`, and `1h` histories. The `Why` view exposes signal rationale and secondary indicators; the AI Signal & MTF pane gives those details more room.
 
-Auto-Trade can scan the active symbol or watchlist and applies configured minimum confidence, cooldown, maximum positions, daily loss limit, and available-cash/quantity checks. The optional **Skip on Anomaly** guardrail skips signals flagged by Isolation Forest (or its safe statistical fallback) and records the reason. Risk-sized quantity can use the signal's recommendation; otherwise the configured order quantity is bounded by cash. BUY orders receive directional stop/target defaults and the `AI Signal` setup tag. Each scan, skip, execution, and failure is recorded in Auto-Trade Log. Stop-loss/target brackets are evaluated by the backend when market ticks arrive. The paper engine currently does **not** support opening short positions; `SELL` orders must be covered by an open long position.
+Auto-Trade can scan the active symbol or watchlist and applies configured minimum confidence, cooldown, maximum positions, daily loss limit, and available-cash/quantity checks. When the active symbol has no actionable position-side signal, active-symbol scope falls back to scanning watchlist candidates. The optional **Skip on Anomaly** guardrail skips signals flagged by Isolation Forest (or its safe statistical fallback) and records the reason. Risk-sized quantity can use the signal's recommendation; otherwise the configured order quantity is bounded by cash. BUY entries receive directional stop/target defaults and the `AI Signal` setup tag. Each scan, skip, execution, and failure is recorded in Auto-Trade Log. Stop-loss/target brackets are evaluated by the backend when market ticks arrive. The paper engine does not support opening new short positions; existing signed short positions can be reduced or closed with BUY orders or directional bracket exits.
 
 ### Portfolio and AI Lab
 
@@ -78,7 +78,7 @@ These are virtual balances and do not represent deposits or real buying power.
 
 - **Long position unrealized P&L:** `(LTP - average entry price) × quantity`.
 - **Short position mark-to-market P&L:** `(average entry price - LTP) × absolute quantity`. The valuation code understands signed/legacy short positions, but the order engine rejects new short positions.
-- **Realized P&L:** the sum of realized P&L on filled closing `SELL` orders.
+- **Realized P&L:** the sum of realized P&L on filled closing orders, including BUY-to-cover exits for existing signed short positions.
 - **Total P&L:** realized P&L plus unrealized P&L.
 - **Equity:** available cash plus marked position market value.
 - **P&L return:** total P&L divided by the portfolio's starting capital.
@@ -197,8 +197,8 @@ The AI service always allows the local frontend origin shown above. Set these va
 3. In `/terminal`, choose `IN` or `US`, select a symbol from Marketwatch, or open the command palette with `Ctrl+K`/`Cmd+K` to search.
 4. Review the chart and quote, then use **Evaluate**. Inspect the ensemble signal, confidence, per-model votes, Random Forest regime, Isolation Forest anomaly state, rationale, indicators, and multi-timeframe confluence; use **Apply** to populate the ticket from a directional signal.
 5. To scan the market, open the Screener, run it, apply a filter, and sort by a result column. Select a row to load that symbol in the terminal.
-6. Submit a paper order from the Order Ticket. Set quantity and order type, and optionally expand **Risk & brackets** to enter a stop, target, setup tag, or risk preset. Filled orders update cash, positions, and order history.
-7. To close an open long position, use **Exit** in the Positions dock. The backend credits proceeds, records realized P&L and setup tag, and refreshes the account snapshot.
+6. Submit a paper order from the Order Ticket. Set quantity and order type, and optionally expand **Risk & brackets** to enter a stop, target, or risk preset. Manual orders use the `Manual` setup tag. Filled orders update cash, positions, and order history.
+7. To close an open position, use **Exit** in the Positions dock. The backend applies the opposing order side, adjusts cash, and records the realized close quantity, average entry, exit price, P&L, and setup tag.
 8. Enable **Auto-Trade** only after reviewing its scope and risk limits. Choose active-symbol or watchlist scanning, set confidence, quantity/risk-sizing, cooldown, position and daily-loss limits, and monitor the Auto-Trade Log.
 9. Open `/portfolio` to review market-specific performance, setup-tag statistics, portfolio-health analysis, and filtered order history.
 10. Open `/ai-lab` to run a backtest, compare parameter variants, then play, pause, step, or scrub through historical bars at the selected replay speed.
@@ -206,7 +206,7 @@ The AI service always allows the local frontend origin shown above. Set these va
 ### Order and risk notes
 
 - BUY orders require sufficient available cash and receive validated stop-loss/target defaults when optional bracket values are blank.
-- SELL orders close an existing long position; selling more than the held quantity is rejected.
+- SELL orders close existing long positions; selling more than the held quantity is rejected. BUY orders can close an existing signed short position, but cannot open a new short position.
 - Daily loss, cooldown, confidence, maximum-position, and quantity limits are paper-engine controls, not protection against real-market losses.
 - Market orders use the backend's quote at execution time. Limit and stop-loss order types currently fill immediately at the submitted price (or the quote when no price is supplied); they are not queued as pending trigger orders. Bracket stop-loss/target exits are a separate feature.
 - Prices and order fills may differ from the chart or last displayed quote.
@@ -261,7 +261,7 @@ Content-Type: application/json
 }
 ```
 
-For BUY orders, `stopLoss` and `target` are optional; omit them to use validated defaults. Explicit bracket values must be directional relative to the execution price. SELL orders close existing long quantity; `allowShort` is not supported.
+For long BUY entries, `stopLoss` and `target` are optional; omit them to use validated defaults. Explicit bracket values must be directional relative to the execution price. SELL orders close existing long quantity; BUY orders may cover an existing signed short position. Opening new short positions and `allowShort` are not supported. Filled close orders persist `closedQty`, `avgPrice`, `exitPrice`, `realizedPnl`, and `closedAt` alongside their market, symbol, side, and setup tag.
 
 ### AI service API
 

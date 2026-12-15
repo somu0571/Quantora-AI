@@ -48,6 +48,10 @@ class SignalEvaluationTests(unittest.TestCase):
         self.assertIn("return_15", response.featureSummary)
         self.assertIn(response.models["xgboost"]["signal"], {"BUY", "HOLD", "SELL"})
         self.assertIsInstance(response.models["isolation_forest_anomaly"]["is_anomaly"], bool)
+        self.assertEqual(
+            response.models["isolation_forest_anomaly"]["flagged"],
+            response.models["isolation_forest_anomaly"]["is_anomaly"],
+        )
 
     def test_feature_builder_uses_ohlcv_and_returns_finite_features(self):
         prices = [100 + index * 0.5 for index in range(40)]

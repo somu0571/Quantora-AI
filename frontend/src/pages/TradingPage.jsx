@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { fetchQuotes, fetchSymbolHistory, fetchCompanyOverview, searchMarketSymbols } from '../services/market.service';
 import { fetchPaperPortfolios, placePaperOrder, fetchPaperOrders } from '../services/paperTrading.service';
@@ -40,6 +40,18 @@ function getOrderErrorMessage(error) {
     || 'Order could not be placed.';
 }
 
+function getDefaultLongBrackets(entryPrice, atrValue) {
+  const atr = Number(atrValue);
+  const spread = Math.min(
+    Math.max(Number.isFinite(atr) && atr > 0 ? atr * 1.5 : entryPrice * 0.004, 0.01),
+    entryPrice * 0.5
+  );
+  return {
+    stopLoss: Number((entryPrice - spread).toFixed(8)),
+    target: Number((entryPrice + spread * 1.5).toFixed(8)),
+  };
+}
+
 export default function TradingPage() {
   const { logout, token } = useAuth();
   const [market, setMarket] = useState('IN');
@@ -59,7 +71,6 @@ export default function TradingPage() {
   const [orderAdvancedOpen, setOrderAdvancedOpen] = useState(false);
   const [stopLoss, setStopLoss] = useState('');
   const [target, setTarget] = useState('');
-  const [setupTag, setSetupTag] = useState('Manual');
   const [search, setSearch] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [watchlistPage, setWatchlistPage] = useState(1);
@@ -80,7 +91,7 @@ export default function TradingPage() {
   const [toast, setToast] = useState(null);
   const [autoTrade, setAutoTrade] = useState(false);
   const [autoScope, setAutoScope] = useState('active');
-  const [minConfidence, setMinConfidence] = useState(65);
+  const [minConfidence, setMinConfidence] = useState(60);
   const [orderQuantity, setOrderQuantity] = useState(5);
   const [riskSizedQuantity, setRiskSizedQuantity] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(45);
@@ -99,6 +110,7 @@ export default function TradingPage() {
   const [positionTickPrices, setPositionTickPrices] = useState({});
   const [feedStatus, setFeedStatus] = useState('connecting');
   const [placingOrder, setPlacingOrder] = useState(false);
+  const inFlightOrderRef = useRef(false);
   const socketRef = useRef(null);
   const scanCountdownRef = useRef(15);
   const autoScanInProgressRef = useRef(false);
@@ -118,7 +130,7 @@ export default function TradingPage() {
   const tickPulseDirectionRef = useRef(-1);
   const positionTickDirectionsRef = useRef(new Map());
   const lastExternalTickAtRef = useRef(0);
-  const autoTradeStateRef = useRef(null);
+  const latestStateRef = useRef(null);
 
   const activePortfolio = portfolios.find((portfolio) => portfolio.market === market) || null;
   const activeCashBalance = Number(activePortfolio?.cashBalance) || 0;
@@ -132,15 +144,15 @@ export default function TradingPage() {
     0
   );
   const orderEntryPrice = Number(price || activeQuote?.price) || 0;
-  const selectedStopLoss = Number(stopLoss || ai?.suggestedStopLoss) || 0;
-  const selectedTarget = Number(target || ai?.suggestedTarget) || 0;
+  const selectedStopLoss = Number(stopLoss || (ai?.signal === 'BUY' ? ai?.suggestedStopLoss : 0)) || 0;
+  const selectedTarget = Number(target || (ai?.signal === 'BUY' ? ai?.suggestedTarget : 0)) || 0;
   const riskPerShare = (selectedStopLoss > 0 ? Math.abs(orderEntryPrice - selectedStopLoss) : 0) || Number(ai?.atr) || 0;
   const estimatedRisk = riskPerShare * (Number(quantity) || 0);
   const rewardRisk = riskPerShare > 0 && selectedTarget > 0
     ? Math.abs(selectedTarget - orderEntryPrice) / riskPerShare
     : null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const isCurrentQuote = activeQuote
       && activeQuote.symbol === symbol
       && (!activeQuote.market || activeQuote.market === market);
@@ -155,7 +167,7 @@ export default function TradingPage() {
     }
   }, [activeQuote, market, symbol]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dayKey = `${market}:${getLocalDateKey()}`;
     const positionValue = positions.reduce((sum, position) => {
       const ltp = getPositionLtp(position, {
@@ -173,7 +185,10 @@ export default function TradingPage() {
       autoDayStartsRef.current.set(dayKey, currentEquity);
     }
     const dailyPnL = currentEquity - autoDayStartsRef.current.get(dayKey);
-    autoTradeStateRef.current = {
+    const quotesMap = new Map(
+      quotes.map((quote) => [quote.symbol, quote])
+    );
+    latestStateRef.current = {
       autoTrade,
       autoScope,
       allowShort,
@@ -188,14 +203,28 @@ export default function TradingPage() {
       orderQuantity,
       portfolios,
       positions,
+      orders,
       positionTickPrices,
       quotes,
+      quotesMap,
       riskSizedQuantity,
       symbol,
       signal: ai,
       quote: activeQuote,
       dailyPnL,
       token: getStoredToken() || token,
+      config: {
+        autoTrade,
+        autoScope,
+        allowShort,
+        skipOnAnomaly,
+        minConfidence,
+        maxPositions,
+        dailyLossPercent,
+        cooldownSeconds,
+        orderQuantity,
+        riskSizedQuantity,
+      },
     };
   }, [
     activePortfolio,
@@ -212,6 +241,7 @@ export default function TradingPage() {
     maxPositions,
     minConfidence,
     orderQuantity,
+    orders,
     portfolios,
     positions,
     quotes,
@@ -614,6 +644,60 @@ export default function TradingPage() {
     setPrice('');
   }, [symbol]);
 
+  function changeOrderSide(nextSide) {
+    if (nextSide === side) return;
+    setSide(nextSide);
+    if (nextSide !== 'BUY') {
+      setStopLoss('');
+      setTarget('');
+      return;
+    }
+
+    const entryPrice = Number(
+      orderType === 'MARKET' ? activeQuote?.price : (price || activeQuote?.price)
+    ) || 0;
+    const suggestedStopLoss = Number(ai?.signal === 'BUY' ? ai.suggestedStopLoss : 0);
+    const suggestedTarget = Number(ai?.signal === 'BUY' ? ai.suggestedTarget : 0);
+    const defaults = entryPrice > 0 ? getDefaultLongBrackets(entryPrice, ai?.atr) : null;
+    setStopLoss(String(
+      entryPrice > 0 && suggestedStopLoss > 0 && suggestedStopLoss < entryPrice
+        ? suggestedStopLoss
+        : defaults?.stopLoss || ''
+    ));
+    setTarget(String(
+      entryPrice > 0 && suggestedTarget > entryPrice
+        ? suggestedTarget
+        : defaults?.target || ''
+    ));
+  }
+
+  function changeOrderPrice(nextPrice) {
+    setPrice(nextPrice);
+    if (side !== 'BUY') return;
+    const entryPrice = Number(nextPrice || activeQuote?.price) || 0;
+    if (entryPrice <= 0) return;
+
+    const currentStopLoss = Number(stopLoss || (ai?.signal === 'BUY' ? ai.suggestedStopLoss : 0)) || 0;
+    const currentTarget = Number(target || (ai?.signal === 'BUY' ? ai.suggestedTarget : 0)) || 0;
+    const defaults = getDefaultLongBrackets(entryPrice, ai?.atr);
+    if (currentStopLoss <= 0 || currentStopLoss >= entryPrice) {
+      setStopLoss(String(defaults.stopLoss));
+    }
+    if (currentTarget <= entryPrice) {
+      setTarget(String(defaults.target));
+    }
+  }
+
+  function selectWatchlistSymbol(nextSymbol, nextSide) {
+    if (nextSymbol !== symbol) {
+      selectSymbol(nextSymbol);
+      setSide(nextSide);
+    } else {
+      changeOrderSide(nextSide);
+    }
+    focusOrderTicket();
+  }
+
   function focusOrderTicket() {
     setRightPaneTab('order');
     window.requestAnimationFrame(() => {
@@ -686,7 +770,7 @@ export default function TradingPage() {
   function selectRiskSize(percent) {
     setRiskPercent(percent);
     const entry = Number(price || activeQuote?.price) || 0;
-    const stop = Number(stopLoss || ai?.suggestedStopLoss) || 0;
+    const stop = selectedStopLoss;
     const riskDistance = (stop > 0 ? Math.abs(entry - stop) : 0) || Number(ai?.atr) || 0;
     if (!entry || !riskDistance) return;
     const suggested = Math.floor((activeCashBalance * (percent / 100)) / riskDistance);
@@ -704,6 +788,10 @@ export default function TradingPage() {
   }
 
   async function submitOrder() {
+    if (inFlightOrderRef.current) {
+      notify('Another order is still being submitted. Please wait for it to finish.', 'error');
+      return;
+    }
     if (!activePortfolio) {
       notify(`No ${market} paper portfolio is available for this account.`, 'error');
       return;
@@ -711,24 +799,18 @@ export default function TradingPage() {
     const entryPrice = Number(
       orderType === 'MARKET' ? activeQuote?.price : (price || activeQuote?.price)
     ) || 0;
-    if (side === 'BUY' && entryPrice > 0
-      && ((selectedStopLoss > 0 && selectedStopLoss >= entryPrice)
-        || (selectedTarget > 0 && selectedTarget <= entryPrice))) {
-      notify('For a BUY position, Stop-Loss must be below entry and Target must be above entry.', 'error');
-      return;
-    }
-    const atr = Number(ai?.atr);
-    const safeSpread = entryPrice > 0
-      ? Math.min(Math.max(atr > 0 ? atr * 1.5 : entryPrice * 0.004, 0.01), entryPrice * 0.5)
-      : 0;
-    const defaultStopLoss = entryPrice > 0
-      ? Number((entryPrice - safeSpread).toFixed(8))
+    const defaults = entryPrice > 0 ? getDefaultLongBrackets(entryPrice, ai?.atr) : {};
+    const orderStopLoss = side === 'BUY'
+      ? selectedStopLoss > 0 && selectedStopLoss < entryPrice
+        ? selectedStopLoss
+        : defaults.stopLoss
       : undefined;
-    const defaultTarget = entryPrice > 0
-      ? Number((entryPrice + safeSpread * 1.5).toFixed(8))
+    const orderTarget = side === 'BUY'
+      ? selectedTarget > entryPrice
+        ? selectedTarget
+        : defaults.target
       : undefined;
-    const orderStopLoss = selectedStopLoss > 0 ? selectedStopLoss : defaultStopLoss;
-    const orderTarget = selectedTarget > 0 ? selectedTarget : defaultTarget;
+    inFlightOrderRef.current = true;
     setPlacingOrder(true);
     try {
       const result = await placePaperOrder({
@@ -741,7 +823,7 @@ export default function TradingPage() {
         price: orderType === 'MARKET' ? null : Number(price || activeQuote?.price),
         stopLoss: side === 'BUY' ? orderStopLoss : undefined,
         target: side === 'BUY' ? orderTarget : undefined,
-        setupTag: String(setupTag || '').trim() || 'Manual',
+        setupTag: 'Manual',
       });
       const filledPrice = result.order?.filledPrice ?? activeQuote?.price;
       notify(`${side} ${quantity} ${symbol} filled at ${formatMoney(filledPrice, currency)}.`, 'success');
@@ -750,20 +832,23 @@ export default function TradingPage() {
       if (isUnauthorizedError(error)) return;
       notify(getOrderErrorMessage(error), 'error');
     } finally {
+      inFlightOrderRef.current = false;
       setPlacingOrder(false);
     }
   }
 
   async function exitPosition(position) {
-    if (!activePortfolio) return;
+    if (!activePortfolio || inFlightOrderRef.current) return;
+    inFlightOrderRef.current = true;
     try {
+      const positionQuantity = Number(position.quantity);
       const result = await placePaperOrder({
         portfolioId: activePortfolio._id || activePortfolio.id,
         symbol: position.symbol,
         market,
-        side: 'SELL',
+        side: positionQuantity < 0 || String(position.side || '').toUpperCase() === 'SHORT' ? 'BUY' : 'SELL',
         orderType: 'MARKET',
-        qty: Math.abs(Number(position.quantity)),
+        qty: Math.abs(positionQuantity),
         setupTag: position.setupTag || 'Manual',
       });
       const livePrice = getPositionLtp(position, {
@@ -779,6 +864,8 @@ export default function TradingPage() {
     } catch (error) {
       if (isUnauthorizedError(error)) return;
       notify(error.message || `Could not exit ${position.symbol}.`, 'error');
+    } finally {
+      inFlightOrderRef.current = false;
     }
   }
 
@@ -790,7 +877,7 @@ export default function TradingPage() {
     if (autoScanInProgressRef.current) return;
     autoScanInProgressRef.current = true;
     try {
-      const initialState = autoTradeStateRef.current;
+      const initialState = latestStateRef.current;
       if (!initialState?.autoTrade) return;
       if (!getStoredToken() && !initialState.token) {
         appendAutoLog('Auto-trade scan skipped — authentication required');
@@ -815,7 +902,7 @@ export default function TradingPage() {
       );
 
       for (const targetSymbol of targets) {
-        let currentState = autoTradeStateRef.current;
+        let currentState = latestStateRef.current;
         if (!currentState?.autoTrade) return;
         if (currentState.market !== initialState.market) return;
         const token = getStoredToken() || currentState.token;
@@ -853,7 +940,7 @@ export default function TradingPage() {
             targetBars,
             scanAvailableCash
           );
-          currentState = autoTradeStateRef.current;
+          currentState = latestStateRef.current;
           if (!currentState?.autoTrade) return;
           if (currentState.market !== initialState.market) return;
           if (!getStoredToken() && !currentState.token) {
@@ -865,8 +952,29 @@ export default function TradingPage() {
           ) || targetPortfolio;
           const confidence = Math.round(Number(signalData.confidence || 0) * 100);
           const signalName = signalData.signal || 'HOLD';
+          const heldQuantity = Math.floor(Number(
+            targetPortfolio.positions?.find((position) => position.symbol === targetSymbol)?.quantity
+          ) || 0);
+          if (
+            targetSymbol === initialState.symbol
+            && currentState.autoScope === 'active'
+            && !currentState.allowShort
+            && (signalName === 'HOLD' || (signalName === 'SELL' && heldQuantity === 0))
+          ) {
+            const fallbackSymbols = currentState.quotes
+              .map((quote) => quote.symbol)
+              .filter((candidate) => candidate !== targetSymbol && !targets.includes(candidate));
+            if (fallbackSymbols.length) {
+              targets.push(...fallbackSymbols);
+              appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Scanning watchlist for actionable BUY signals`);
+            } else {
+              appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (no watchlist candidates)`);
+            }
+            continue;
+          }
           const anomaly = signalData.models?.isolation_forest_anomaly;
-          if (currentState.skipOnAnomaly && anomaly?.is_anomaly) {
+          const anomalyFlagged = anomaly?.flagged === true || anomaly?.is_anomaly === true;
+          if (currentState.skipOnAnomaly && anomalyFlagged) {
             appendAutoLog(
               `${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (Isolation Forest anomaly, score ${Number(anomaly.anomaly_score || 0).toFixed(2)})`
             );
@@ -881,9 +989,6 @@ export default function TradingPage() {
             appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (no trade signal)`);
             continue;
           }
-          const heldQuantity = Math.floor(Number(
-            targetPortfolio.positions?.find((position) => position.symbol === targetSymbol)?.quantity
-          ) || 0);
           if (signalName === 'SELL' && heldQuantity === 0) {
             const reason = currentState.allowShort
               ? 'short selling is unsupported by this paper account'
@@ -930,7 +1035,8 @@ export default function TradingPage() {
             appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (${remaining}s cooldown)`);
             continue;
           }
-          const latestQuote = currentState.quotes.find((item) => item.symbol === targetSymbol);
+          const latestQuote = currentState.quotesMap?.get(targetSymbol)
+            || currentState.quotes.find((item) => item.symbol === targetSymbol);
           const quotePrice = Number(latestQuote?.price);
           const latestClose = prices[prices.length - 1];
           const marketPrice = Number(quotePrice || latestClose);
@@ -968,7 +1074,7 @@ export default function TradingPage() {
             ? aiQty
             : Math.floor(Number(currentState.orderQuantity) || 0);
           const orderQty = signalName === 'BUY'
-            ? Math.min(desiredQty, maxAffordable)
+            ? Math.min(desiredQty, maxAffordable, heldQuantity < 0 ? Math.abs(heldQuantity) : Number.POSITIVE_INFINITY)
             : heldQuantity > 0 ? Math.min(desiredQty, heldQuantity) : desiredQty;
           if (orderQty < 1) {
             let reason = 'configured quantity is zero';
@@ -977,32 +1083,38 @@ export default function TradingPage() {
             appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (${reason})`);
             continue;
           }
-          const result = await placePaperOrder({
-            portfolioId: targetPortfolio._id || targetPortfolio.id,
-            symbol: targetSymbol,
-            market: currentState.market,
-            side: signalName,
-            orderType: 'MARKET',
-            qty: orderQty,
-            stopLoss,
-            target,
-            setupTag: 'AI Signal',
-          });
-          cooldownsRef.current.set(targetSymbol, Date.now() + Math.max(45, Number(currentState.cooldownSeconds) || 45) * 1000);
-          const fill = Number(result.order?.filledPrice ?? latestQuote?.price) || marketPrice;
-          if (signalName === 'BUY') {
-            scanAvailableCash = Math.max(0, scanAvailableCash - fill * orderQty);
-            openPositionSymbols.add(targetSymbol);
-          } else if (heldQuantity > 0) {
-            scanAvailableCash += fill * orderQty;
-            if (orderQty >= heldQuantity) openPositionSymbols.delete(targetSymbol);
-          } else {
-            scanAvailableCash += fill * orderQty;
-            openPositionSymbols.add(targetSymbol);
+          if (inFlightOrderRef.current) {
+            appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (another order is in flight)`);
+            continue;
           }
-          appendAutoLog(`[EXECUTED] ${targetSymbol} • ${signalName} qty=${orderQty} price=${formatMoney(fill, getCurrency(currentState.market))}`);
-          notify(`Auto-trade: ${signalName} ${orderQty} ${targetSymbol} @ ${formatMoney(fill, getCurrency(currentState.market))}`, 'success');
-          await loadTradingData();
+          inFlightOrderRef.current = true;
+          try {
+            const result = await placePaperOrder({
+              portfolioId: targetPortfolio._id || targetPortfolio.id,
+              symbol: targetSymbol,
+              market: currentState.market,
+              side: signalName,
+              orderType: 'MARKET',
+              qty: orderQty,
+              stopLoss: signalName === 'BUY' ? stopLoss : undefined,
+              target: signalName === 'BUY' ? target : undefined,
+              setupTag: 'AI Signal',
+            });
+            cooldownsRef.current.set(targetSymbol, Date.now() + Math.max(45, Number(currentState.cooldownSeconds) || 45) * 1000);
+            const fill = Number(result.order?.filledPrice ?? latestQuote?.price) || marketPrice;
+            if (signalName === 'BUY') {
+              scanAvailableCash = Math.max(0, scanAvailableCash - fill * orderQty);
+              openPositionSymbols.add(targetSymbol);
+            } else if (heldQuantity > 0) {
+              scanAvailableCash += fill * orderQty;
+              if (orderQty >= heldQuantity) openPositionSymbols.delete(targetSymbol);
+            }
+            appendAutoLog(`[EXECUTED] ${targetSymbol} • ${signalName} qty=${orderQty} price=${formatMoney(fill, getCurrency(currentState.market))}`);
+            notify(`Auto-trade: ${signalName} ${orderQty} ${targetSymbol} @ ${formatMoney(fill, getCurrency(currentState.market))}`, 'success');
+            await loadTradingData();
+          } finally {
+            inFlightOrderRef.current = false;
+          }
         } catch (error) {
           if (isUnauthorizedError(error)) {
             appendAutoLog(`${targetSymbol} • ERROR — Authentication expired; scan stopped`);
@@ -1055,13 +1167,12 @@ export default function TradingPage() {
 
   function applySignal() {
     if (!ai || !['BUY', 'SELL'].includes(ai.signal)) return;
-    setSide(ai.signal);
+    changeOrderSide(ai.signal);
     if (Number(ai.recommendedQty) > 0) setQuantity(String(Math.floor(ai.recommendedQty)));
   }
 
   const realizedPnl = orders
     .filter((order) => order.market === market
-      && order.side === 'SELL'
       && order.status === 'FILLED'
       && order.realizedPnl != null)
     .reduce((sum, order) => sum + Number(order.realizedPnl || 0), 0);
@@ -1207,8 +1318,8 @@ export default function TradingPage() {
                 </div>
                 {quote.symbol === symbol && (
                   <div className="watch-row-actions">
-                    <button onClick={(event) => { event.stopPropagation(); if (quote.symbol !== symbol) selectSymbol(quote.symbol); setSide('BUY'); focusOrderTicket(); }}>BUY</button>
-                    <button onClick={(event) => { event.stopPropagation(); if (quote.symbol !== symbol) selectSymbol(quote.symbol); setSide('SELL'); focusOrderTicket(); }}>SELL</button>
+                    <button onClick={(event) => { event.stopPropagation(); selectWatchlistSymbol(quote.symbol, 'BUY'); }}>BUY</button>
+                    <button onClick={(event) => { event.stopPropagation(); selectWatchlistSymbol(quote.symbol, 'SELL'); }}>SELL</button>
                     <button onClick={(event) => { event.stopPropagation(); if (quote.symbol === symbol) evaluate(); else selectSymbol(quote.symbol); focusOrderTicket(); }} disabled={aiLoading}>AI</button>
                   </div>
                 )}
@@ -1339,7 +1450,7 @@ export default function TradingPage() {
                           ))}
                           <span>
                             Isolation Forest
-                            <b>{anomalyModel?.is_anomaly ? `ANOMALY · ${Number(anomalyModel.anomaly_score || 0).toFixed(2)}` : 'No anomaly'}</b>
+                            <b>{anomalyModel?.flagged || anomalyModel?.is_anomaly ? `ANOMALY · ${Number(anomalyModel.anomaly_score || 0).toFixed(2)}` : 'No anomaly'}</b>
                           </span>
                         </div>
                       </div>
@@ -1362,7 +1473,7 @@ export default function TradingPage() {
               </label>
               <label>Min Confidence
                 <span className="auto-range-control">
-                  <input type="range" min="55" max="90" step="1" value={minConfidence} onChange={(event) => setMinConfidence(Number(event.target.value))} />
+                  <input type="range" min="50" max="90" step="1" value={minConfidence} onChange={(event) => setMinConfidence(Number(event.target.value))} />
                   <b>{minConfidence}%</b>
                 </span>
               </label>
@@ -1477,8 +1588,8 @@ export default function TradingPage() {
               <header className={side === 'BUY' ? 'buy-head' : 'sell-head'}>{side} · {symbol}</header>
               <div className="order-options-row">
                 <div className="side-toggle">
-                  <button className={side === 'BUY' ? 'buy' : ''} onClick={() => setSide('BUY')}>BUY</button>
-                  <button className={side === 'SELL' ? 'sell' : ''} onClick={() => setSide('SELL')}>SELL</button>
+                  <button className={side === 'BUY' ? 'buy' : ''} onClick={() => changeOrderSide('BUY')}>BUY</button>
+                  <button className={side === 'SELL' ? 'sell' : ''} onClick={() => changeOrderSide('SELL')}>SELL</button>
                 </div>
                 <div className="order-types">
                   {['MARKET', 'LIMIT', 'STOP_LOSS'].map((type) => (
@@ -1488,7 +1599,7 @@ export default function TradingPage() {
               </div>
               <div className="order-fields">
                 <label>Qty<input ref={orderQuantityInputRef} value={quantity} onChange={(event) => setQuantity(event.target.value)} type="number" min="1" /></label>
-                {orderType !== 'MARKET' && <label>Price<input value={price} onChange={(event) => setPrice(event.target.value)} type="number" placeholder={activeQuote?.price || ''} /></label>}
+                {orderType !== 'MARKET' && <label>Price<input value={price} onChange={(event) => changeOrderPrice(event.target.value)} type="number" placeholder={activeQuote?.price || ''} /></label>}
               </div>
               <div className="order-value">
                 <span>Value</span>
@@ -1510,9 +1621,7 @@ export default function TradingPage() {
                       <label>Target<input value={target} onChange={(event) => setTarget(event.target.value)} type="number" step="any" placeholder="—" disabled={side !== 'BUY'} /></label>
                     </div>
                     <label className="setup-tag">Tag
-                      <select value={setupTag} onChange={(event) => setSetupTag(event.target.value)}>
-                        {['AI Signal', 'Breakout', 'Pullback', 'Manual'].map((tag) => <option key={tag}>{tag}</option>)}
-                      </select>
+                      <select value="Manual" disabled><option>Manual</option></select>
                     </label>
                   </div>
                   <div className="risk-tools-row">
@@ -1568,7 +1677,7 @@ export default function TradingPage() {
                       </div>
                     ))}
                   </div>
-                  {anomalyModel?.is_anomaly ? (
+                  {anomalyModel?.flagged || anomalyModel?.is_anomaly ? (
                     <div className="quant-anomaly-warning" role="status">
                       ISOLATION FOREST FLAG · Unusual market activity ({Number(anomalyModel.anomaly_score || 0).toFixed(2)})
                     </div>

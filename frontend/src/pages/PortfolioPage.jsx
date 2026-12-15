@@ -122,7 +122,6 @@ export default function PortfolioPage() {
     const portfolioId = String(portfolio._id || portfolio.id || '');
     const realizedPnl = Number(portfolio.realizedPnl ?? orders
       .filter((order) => String(order.portfolioId) === portfolioId
-        && order.side === 'SELL'
         && order.status === 'FILLED'
         && order.realizedPnl != null)
       .reduce((sum, order) => sum + Number(order.realizedPnl || 0), 0));
@@ -176,7 +175,6 @@ export default function PortfolioPage() {
   );
   const closedExecutions = orders.filter((order) => (
     String(order.portfolioId) === String(activePortfolio?._id || activePortfolio?.id || '')
-    && order.side === 'SELL'
     && order.status === 'FILLED'
     && order.realizedPnl != null
   ));

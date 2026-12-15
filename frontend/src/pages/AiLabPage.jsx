@@ -404,7 +404,7 @@ export default function AiLabPage() {
                   ))}</tbody>
                 </table>
               </div>
-            ) : !tagStatsError && <p>Tagged SELL orders populate setup-level outcomes here.</p>}
+            ) : !tagStatsError && <p>Filled tagged exits populate setup-level outcomes here.</p>}
           </section>
           <section className="replay-panel">
             <div className="replay-heading">

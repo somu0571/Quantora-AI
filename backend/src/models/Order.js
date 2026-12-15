@@ -17,6 +17,10 @@ const orderSchema = new mongoose.Schema(
     target: { type: Number, default: null },
     setupTag: { type: String, trim: true, maxlength: 100, default: 'Manual' },
     realizedPnl: { type: Number, default: null },
+    closedQty: { type: Number, default: null },
+    avgPrice: { type: Number, default: null },
+    exitPrice: { type: Number, default: null },
+    closedAt: { type: Date, default: null },
     exitReason: { type: String, enum: ['SL_HIT', 'TARGET_HIT'], default: null },
     bracketPositionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Position' },
     status: {

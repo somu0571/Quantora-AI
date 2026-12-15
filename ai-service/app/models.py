@@ -261,6 +261,7 @@ def _isolation_forest(features: Dict[str, np.ndarray]) -> Dict[str, Any]:
     if IsolationForest is None:
         return {
             "is_anomaly": fallback_anomaly,
+            "flagged": fallback_anomaly,
             "anomaly_score": fallback_score,
             "available": False,
             "mode": "robust_statistical_fallback",
@@ -275,6 +276,7 @@ def _isolation_forest(features: Dict[str, np.ndarray]) -> Dict[str, Any]:
     if len(matrix) < 30:
         return {
             "is_anomaly": fallback_anomaly,
+            "flagged": fallback_anomaly,
             "anomaly_score": fallback_score,
             "available": False,
             "mode": "robust_statistical_fallback",
@@ -296,6 +298,7 @@ def _isolation_forest(features: Dict[str, np.ndarray]) -> Dict[str, Any]:
         anomaly_score = float(np.clip(0.5 - decision / (4.0 * scale), 0.0, 1.0))
         return {
             "is_anomaly": is_anomaly,
+            "flagged": is_anomaly,
             "anomaly_score": round(anomaly_score, 4),
             "available": True,
             "mode": "rolling_history_fit",
@@ -304,6 +307,7 @@ def _isolation_forest(features: Dict[str, np.ndarray]) -> Dict[str, Any]:
     except Exception as error:
         return {
             "is_anomaly": fallback_anomaly,
+            "flagged": fallback_anomaly,
             "anomaly_score": fallback_score,
             "available": False,
             "mode": "robust_statistical_fallback",

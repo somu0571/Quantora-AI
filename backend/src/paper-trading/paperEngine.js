@@ -37,6 +37,13 @@ function normalizeSetupTag(value) {
 function getBracketExitReason(position, price) {
   const currentPrice = Number(price);
   if (!Number.isFinite(currentPrice) || currentPrice <= 0) return null;
+  const isShort = Number(position.quantity) < 0
+    || String(position.side || '').toUpperCase() === 'SHORT';
+  if (isShort) {
+    if (position.stopLoss != null && currentPrice >= Number(position.stopLoss)) return 'SL_HIT';
+    if (position.target != null && currentPrice <= Number(position.target)) return 'TARGET_HIT';
+    return null;
+  }
   if (position.stopLoss != null && currentPrice <= Number(position.stopLoss)) return 'SL_HIT';
   if (position.target != null && currentPrice >= Number(position.target)) return 'TARGET_HIT';
   return null;
@@ -165,8 +172,13 @@ async function executePaperOrder({
     throw err;
   }
 
-  const totalValue = roundMoney(executionPrice * qty);
   const roundedQty = roundQty(qty);
+  if (roundedQty <= 0) {
+    const err = new Error('Quantity must be greater than zero after precision rounding');
+    err.statusCode = 400;
+    throw err;
+  }
+  const totalValue = roundMoney(executionPrice * roundedQty);
 
   if (normalizedSide === 'BUY') {
     if (portfolio.cashBalance < totalValue) {
@@ -181,6 +193,69 @@ async function executePaperOrder({
       portfolioId: portfolio._id,
       symbol: normalizedSymbol,
     });
+
+    if (position && Number(position.quantity) < 0) {
+      const shortQuantity = Math.abs(Number(position.quantity));
+      if (roundedQty > shortQuantity) {
+        const err = new Error(
+          `BUY quantity exceeds the open short position: trying to cover ${roundedQty} ${normalizedSymbol}, available ${shortQuantity}`
+        );
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const updatedPosition = await Position.findOneAndUpdate(
+        {
+          _id: position._id,
+          quantity: { $lte: -roundedQty },
+          exitInProgress: { $ne: true },
+        },
+        { $inc: { quantity: roundedQty } },
+        { new: true }
+      );
+      if (!updatedPosition) {
+        const err = new Error('Position changed before the BUY could cover the short');
+        err.statusCode = 409;
+        throw err;
+      }
+
+      const remainingQty = roundQty(Number(updatedPosition.quantity));
+      let openPosition = updatedPosition;
+      if (remainingQty >= 0) {
+        await Position.deleteOne({ _id: updatedPosition._id, quantity: { $gte: 0 } });
+        openPosition = null;
+      }
+
+      const updatedPortfolio = await Portfolio.findOneAndUpdate(
+        { _id: portfolio._id },
+        { $inc: { cashBalance: -totalValue } },
+        { new: true }
+      );
+      const closedAt = new Date();
+      const order = await Order.create({
+        userId,
+        portfolioId: portfolio._id,
+        symbol: normalizedSymbol,
+        market: portfolio.market,
+        mode: 'PAPER',
+        side: 'BUY',
+        type: normalizedType,
+        quantity: roundedQty,
+        price: normalizedType === 'MARKET' ? null : executionPrice,
+        filledPrice: executionPrice,
+        stopLoss: position.stopLoss,
+        target: position.target,
+        setupTag: position.setupTag ?? requestedSetupTag ?? 'Manual',
+        realizedPnl: roundMoney((Number(position.avgBuyPrice) - executionPrice) * roundedQty),
+        closedQty: roundedQty,
+        avgPrice: Number(position.avgBuyPrice),
+        exitPrice: executionPrice,
+        closedAt,
+        status: 'FILLED',
+      });
+
+      return { order, portfolio: updatedPortfolio, position: openPosition };
+    }
 
     const newQuantity = roundQty((position ? Number(position.quantity) : 0) + roundedQty);
     const newAveragePrice = position
@@ -344,6 +419,10 @@ async function executePaperOrder({
     target: position.target ?? requestedTarget,
     setupTag: position.setupTag ?? requestedSetupTag ?? 'Manual',
     realizedPnl: roundMoney((executionPrice - Number(position.avgBuyPrice)) * roundedQty),
+    closedQty: roundedQty,
+    avgPrice: Number(position.avgBuyPrice),
+    exitPrice: executionPrice,
+    closedAt: new Date(),
     status: 'FILLED',
   });
 
@@ -352,7 +431,7 @@ async function executePaperOrder({
 
 async function getBracketWatchlist() {
   const positions = await Position.find({
-    quantity: { $gt: 0 },
+    quantity: { $ne: 0 },
     $or: [{ stopLoss: { $ne: null } }, { target: { $ne: null } }],
   })
     .select('portfolioId symbol')
@@ -380,7 +459,7 @@ async function closePositionForBracket(position, price, exitReason) {
   const claimed = await Position.findOneAndUpdate(
     {
       _id: position._id,
-      quantity: { $gt: 0 },
+      quantity: { $ne: 0 },
       exitInProgress: { $ne: true },
     },
     { $set: { exitInProgress: true, exitLockAt: new Date() } },
@@ -404,22 +483,32 @@ async function closePositionForBracket(position, price, exitReason) {
       throw new Error('Bracket exits are only supported for PAPER portfolios');
     }
 
-    const quantity = roundQty(Number(claimed.quantity));
+    const quantity = Math.abs(roundQty(Number(claimed.quantity)));
+    const isShort = Number(claimed.quantity) < 0
+      || String(claimed.side || '').toUpperCase() === 'SHORT';
     const proceeds = roundMoney(Number(price) * quantity);
+    const realizedPnl = roundMoney(isShort
+      ? (Number(claimed.avgBuyPrice) - Number(price)) * quantity
+      : (Number(price) - Number(claimed.avgBuyPrice)) * quantity);
+    const closedAt = new Date();
     const order = await Order.create({
       userId: portfolio.userId,
       portfolioId: portfolio._id,
       symbol: claimed.symbol,
       market: portfolio.market,
       mode: 'PAPER',
-      side: 'SELL',
+      side: isShort ? 'BUY' : 'SELL',
       type: 'MARKET',
       quantity,
       filledPrice: Number(price),
       stopLoss: claimed.stopLoss,
       target: claimed.target,
       setupTag: claimed.setupTag,
-      realizedPnl: roundMoney((Number(price) - Number(claimed.avgBuyPrice)) * quantity),
+      realizedPnl,
+      closedQty: quantity,
+      avgPrice: Number(claimed.avgBuyPrice),
+      exitPrice: Number(price),
+      closedAt,
       exitReason,
       bracketPositionId: claimed._id,
       status: 'FILLED',
@@ -428,7 +517,7 @@ async function closePositionForBracket(position, price, exitReason) {
 
     const updatedPortfolio = await Portfolio.findOneAndUpdate(
       { _id: portfolio._id },
-      { $inc: { cashBalance: proceeds } },
+      { $inc: { cashBalance: isShort ? -proceeds : proceeds } },
       { new: true }
     );
     if (!updatedPortfolio) throw new Error('Portfolio not found for bracket exit');
@@ -463,7 +552,7 @@ async function handleMarketTicks(quotesByMarket = {}) {
 
   if (prices.size === 0) return;
   const positions = await Position.find({
-    quantity: { $gt: 0 },
+    quantity: { $ne: 0 },
     $or: [{ stopLoss: { $ne: null } }, { target: { $ne: null } }],
   }).lean();
   const portfolios = await Portfolio.find({
@@ -502,7 +591,6 @@ async function getUserPortfoliosWithPositions(userId) {
         {
           $match: {
             portfolioId: { $in: portfolioIds },
-            side: 'SELL',
             status: 'FILLED',
             realizedPnl: { $ne: null },
           },
@@ -634,7 +722,6 @@ async function getSetupTagPerformance(userId, portfolioId) {
   const orders = await Order.find({
     ...filter,
     mode: 'PAPER',
-    side: 'SELL',
     status: 'FILLED',
     setupTag: { $nin: [null, ''] },
     realizedPnl: { $ne: null },
