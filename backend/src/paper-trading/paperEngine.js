@@ -645,7 +645,7 @@ async function getUserPortfoliosWithPositions(userId) {
       quote
       && Number.isFinite(quotePrice)
       && quotePrice > 0
-      && quote.source !== 'yahoo-fallback'
+      && quote.source === 'yahoo-finance'
     );
     const averagePrice = Number(pos.avgPrice ?? pos.avgBuyPrice) || 0;
     const storedPrice = Number(pos.ltp) > 0

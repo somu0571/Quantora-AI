@@ -5,7 +5,7 @@ const Position = require('../src/models/Position');
 const Order = require('../src/models/Order');
 const marketDataService = require('../src/services/marketData.service');
 const originalGetRealQuote = marketDataService.getRealQuote;
-marketDataService.getRealQuote = async () => ({ price: 100 });
+marketDataService.getRealQuote = async () => ({ price: 100, source: 'yahoo-finance' });
 const {
   executePaperOrder,
   getUserPortfoliosWithPositions,

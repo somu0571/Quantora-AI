@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { fetchQuotes, fetchSymbolHistory } from '../services/market.service';
@@ -13,9 +13,7 @@ const WATCHLIST = [
   { symbol: 'AAPL', market: 'US' },
   { symbol: 'NVDA', market: 'US' },
 ];
-const PREVIEW_SYMBOLS = WATCHLIST.filter(({ symbol }) =>
-  ['RELIANCE', 'INFY', 'NVDA', 'AAPL'].includes(symbol)
-);
+const PREVIEW_SYMBOLS = WATCHLIST;
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '1d'];
 
 function formatPrice(value, market) {
@@ -48,7 +46,7 @@ function CandlestickChart({ bars, price, target, stopLoss, currency }) {
 
   const width = 760;
   const height = 220;
-  const plotRight = 690;
+  const plotRight = 622;
   const plotTop = 16;
   const plotBottom = 194;
   const values = candles.flatMap((bar) => [bar.high, bar.low]).filter(Number.isFinite);
@@ -81,7 +79,7 @@ function CandlestickChart({ bars, price, target, stopLoss, currency }) {
         return (
           <g key={step}>
             <line x1="0" x2={plotRight} y1={gridY} y2={gridY} stroke="#262a31" />
-            <text x="704" y={gridY + 4} fill="#7f8997" fontSize="10">
+            <text x="632" y={gridY + 4} fill="#7f8997" fontSize="10">
               {currency}{gridPrice.toFixed(2)}
             </text>
           </g>
@@ -113,8 +111,8 @@ function CandlestickChart({ bars, price, target, stopLoss, currency }) {
         return (
           <g key={line.label}>
             <line x1="0" x2={plotRight} y1={lineY} y2={lineY} stroke={line.color} strokeDasharray={line.dash} />
-            <rect x="698" y={lineY - 8} width="62" height="16" rx="2" fill={line.color} />
-            <text x="704" y={lineY + 3} fill="#fff" fontSize="9" fontWeight="700">
+            <rect x="628" y={lineY - 8} width="126" height="16" rx="2" fill={line.color} />
+            <text x="634" y={lineY + 3} fill="#fff" fontSize="9" fontWeight="700">
               {line.label} {line.value.toFixed(2)}
             </text>
           </g>
@@ -134,12 +132,32 @@ export default function HomePage() {
   const [quoteStatus, setQuoteStatus] = useState('connecting');
   const [chartStatus, setChartStatus] = useState('loading');
   const [signalError, setSignalError] = useState('');
+  const previewStageRef = useRef(null);
 
   const quote = useMemo(
     () => quotes.find((item) => item.symbol === selected.symbol && item.market === selected.market) || null,
     [quotes, selected]
   );
   const currency = selected.market === 'IN' ? '₹' : '$';
+
+  const tiltPreview = (event) => {
+    if (event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const stage = previewStageRef.current;
+    if (!stage) return;
+    const bounds = stage.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+    const x = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
+    stage.style.setProperty('--preview-rotate-y', `${((x - 0.5) * 8).toFixed(2)}deg`);
+    stage.style.setProperty('--preview-rotate-x', `${((0.5 - y) * 8).toFixed(2)}deg`);
+  };
+
+  const resetPreviewTilt = () => {
+    const stage = previewStageRef.current;
+    if (!stage) return;
+    stage.style.setProperty('--preview-rotate-y', '-4deg');
+    stage.style.setProperty('--preview-rotate-x', '2deg');
+  };
 
   const refreshQuotes = useCallback(async () => {
     try {
@@ -250,7 +268,7 @@ export default function HomePage() {
                   type="button"
                   className="ticker-pill"
                   key={`${market}-${symbol}`}
-                  onClick={() => PREVIEW_SYMBOLS.some((entry) => entry.symbol === symbol) && setSelected({ symbol, market })}
+                  onClick={() => setSelected({ symbol, market })}
                   aria-label={`${symbol} ${item ? `${item.changePercent}%` : 'quote loading'}`}
                 >
                   <b>{symbol}</b>
@@ -265,10 +283,14 @@ export default function HomePage() {
             <a href="#features">Features</a>
             <a href="#ai-engine">AI Engine</a>
             <a href="#markets">Markets</a>
-            <Link to={isAuthenticated ? '/terminal' : '/auth'} className="landing-signin">
+            <Link to={isAuthenticated ? '/terminal' : '/login'} className="landing-signin">
               {isAuthenticated ? 'Go to Terminal →' : 'Sign In'}
             </Link>
-            <Link to={isAuthenticated ? '/terminal' : '/auth'} className="landing-account">
+            <Link
+              to={isAuthenticated ? '/terminal' : '/login'}
+              state={isAuthenticated ? undefined : { mode: 'register' }}
+              className="landing-account"
+            >
               {isAuthenticated ? 'Open Terminal' : 'Open Free Account'}
             </Link>
           </div>
@@ -281,15 +303,23 @@ export default function HomePage() {
           <h1>Trade NSE &amp; US markets with institutional speed and AI precision.</h1>
           <p className="hero-copy">
             Zero-brokerage paper execution with ₹10,00,000 + $100,000 virtual capital, real-time Yahoo Finance
-            streaming, TradingView OHLC candlesticks, and a FastAPI SMA/RSI/ATR auto-trade engine.
+            data and TradingView OHLC candlesticks, powered by a five-model FastAPI AI signal, regime, anomaly,
+            and risk-guarded auto-trade engine.
           </p>
           <div className="landing-hero-actions">
             <Link to="/terminal" className="landing-primary-cta">Launch Kite Terminal <span>→</span></Link>
-            <Link to="/auth" className="landing-secondary-cta">Create Free Account</Link>
+            <Link to="/login" state={{ mode: 'register' }} className="landing-secondary-cta">Create Free Account</Link>
           </div>
           <p className="trust-line">Real-time NSE &amp; NASDAQ quotes <i /> Instant OTP &amp; Google Sign-Up <i /> No credit card</p>
         </div>
 
+        <div
+          className="preview-stage"
+          ref={previewStageRef}
+          onPointerMove={tiltPreview}
+          onPointerLeave={resetPreviewTilt}
+          onPointerCancel={resetPreviewTilt}
+        >
         <section className="live-terminal" aria-label="Interactive live market terminal preview">
           <header className="live-terminal-head">
             <div className="terminal-heading">
@@ -336,7 +366,7 @@ export default function HomePage() {
               currency={currency}
             />
           </div>
-          <footer className="preview-ai-panel" id="ai-engine">
+          <footer className="preview-ai-panel">
             <div className="preview-ai-title"><span>QUANTORA AI</span><small>{signalError || 'SIGNAL ENGINE'}</small></div>
             <div className={`preview-signal-badge ${signalName.toLowerCase()}`}>{signalName}</div>
             <div className="preview-ai-metrics">
@@ -346,9 +376,10 @@ export default function HomePage() {
             </div>
           </footer>
         </section>
+        </div>
       </section>
 
-      <section className="market-metrics" id="markets" aria-label="Platform metrics">
+      <section className="market-metrics" aria-label="Platform metrics">
         {[
           ['₹10L + $100K', 'Virtual starting capital'],
           ['50+', 'Live NSE & US tickers'],
@@ -384,14 +415,70 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section className="platform-section ai-engine-section" id="ai-engine">
+        <header className="section-heading">
+          <p className="eyebrow">FIVE MODELS · ONE DECISION LAYER</p>
+          <h2>Signals with context, not just a price prediction.</h2>
+          <p>Independent model views add direction, regime, and anomaly context to the paper-trading workflow.</p>
+        </header>
+        <div className="ai-model-grid">
+          {[
+            ['01', 'XGBoost', 'Directional classification across BUY, HOLD, and SELL probabilities.', 'DIRECTION'],
+            ['02', 'LightGBM', 'Fast short-horizon signal scoring for market evaluation and ranking.', 'SHORT HORIZON'],
+            ['03', 'LSTM', 'A rolling candle-feature sequence for price-pattern bias and confidence.', 'SEQUENCE'],
+            ['04', 'Random Forest', 'Market-regime context: trending, range-bound, or high-volatility chop.', 'REGIME'],
+            ['05', 'Isolation Forest', 'Flags unusual volume, volatility, and price behavior for review.', 'ANOMALY'],
+          ].map(([number, name, copy, tag]) => (
+            <article className="ai-model-card" key={name}>
+              <span className="capability-number">{number}</span>
+              <span className="ai-model-tag">{tag}</span>
+              <h3>{name}</h3>
+              <p>{copy}</p>
+            </article>
+          ))}
+        </div>
+        <div className="ai-engine-link-row">
+          <span>Inspect model status, compare symbols, and replay historical bars.</span>
+          <Link to="/ai-lab">Explore AI Lab <span aria-hidden="true">→</span></Link>
+        </div>
+      </section>
+
+      <section className="platform-section market-coverage-section" id="markets">
+        <header className="section-heading">
+          <p className="eyebrow">CROSS-MARKET PAPER TRADING</p>
+          <h2>Practice in the markets you follow.</h2>
+          <p>Separate virtual accounts and native currency views keep market context clear.</p>
+        </header>
+        <div className="market-coverage-grid">
+          <article className="market-coverage-card">
+            <span className="market-coverage-code">IN <i>·</i> NSE</span>
+            <h3>India</h3>
+            <p>Explore NSE quotes with a dedicated INR paper portfolio.</p>
+            <b>₹10,00,000 <small>virtual capital</small></b>
+            <span className="market-coverage-tickers">RELIANCE · TCS · HDFCBANK · INFY</span>
+          </article>
+          <article className="market-coverage-card">
+            <span className="market-coverage-code">US <i>·</i> NASDAQ / NYSE</span>
+            <h3>United States</h3>
+            <p>Practice with US-listed equities and a separate USD paper portfolio.</p>
+            <b>$100,000 <small>virtual capital</small></b>
+            <span className="market-coverage-tickers">AAPL · NVDA · MSFT · AMZN</span>
+          </article>
+        </div>
+      </section>
+
       <section className="landing-footer-cta">
         <div><p className="eyebrow">YOUR NEXT SESSION STARTS HERE</p><h2>Start practicing with real market data in under 30 seconds.</h2></div>
-        <Link to={isAuthenticated ? '/terminal' : '/auth'} className="landing-primary-cta">Open Free Paper Account <span>→</span></Link>
+        <Link
+          to={isAuthenticated ? '/terminal' : '/login'}
+          state={isAuthenticated ? undefined : { mode: 'register' }}
+          className="landing-primary-cta"
+        >Open Free Paper Account <span>→</span></Link>
       </section>
       <footer className="landing-footer">
         <Link className="landing-brand" to="/"><span className="quantora-mark" aria-hidden="true"><i /><b /></span><span>QUANTORA <em>AI</em></span></Link>
         <span>Market data for practice and education. No live orders or brokerage services.</span>
-        <div><a href="#features">Platform</a><Link to="/auth">Sign In</Link><Link to="/terminal">Terminal</Link></div>
+        <div><a href="#features">Platform</a><Link to="/ai-lab">AI Lab</Link><Link to="/login">Sign In</Link><Link to="/terminal">Terminal</Link></div>
       </footer>
     </main>
   );

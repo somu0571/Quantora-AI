@@ -1,17 +1,17 @@
 :root {
-  --text: #475569;
-  --text-h: #0f172a;
-  --bg: #f8fafc;
-  --border: #e2e8f0;
-  --code-bg: #eef2f6;
-  --accent: #0284c7;
-  --accent-bg: rgba(2, 132, 199, 0.1);
-  --accent-border: rgba(2, 132, 199, 0.45);
-  --profit: #16a34a;
-  --loss: #dc2626;
-  --social-bg: rgba(226, 232, 240, 0.55);
+  --text: #94a3b8;
+  --text-h: #f1f5f9;
+  --bg: #0f1115;
+  --border: #262b36;
+  --code-bg: #15181e;
+  --accent: #387ed1;
+  --accent-bg: rgba(56, 126, 209, 0.12);
+  --accent-border: rgba(56, 126, 209, 0.45);
+  --profit: #26a69a;
+  --loss: #df514c;
+  --social-bg: #1b1f27;
   --shadow:
-    rgba(15, 23, 42, 0.08) 0 10px 20px -5px, rgba(15, 23, 42, 0.04) 0 4px 8px -2px;
+    rgba(0, 0, 0, 0.25) 0 10px 20px -5px, rgba(0, 0, 0, 0.18) 0 4px 8px -2px;
 
   --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --heading: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -19,7 +19,7 @@
 
   font: 15px/150% var(--sans);
   letter-spacing: -0.01em;
-  color-scheme: light dark;
+  color-scheme: dark;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
@@ -35,16 +35,16 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --text: #94a3b8;
-    --text-h: #f8fafc;
-    --bg: #070b14;
-    --border: rgba(148, 163, 184, 0.18);
-    --code-bg: #0f172a;
-    --accent: #38bdf8;
-    --accent-bg: rgba(56, 189, 248, 0.12);
-    --accent-border: rgba(56, 189, 248, 0.45);
-    --profit: #22c55e;
-    --loss: #ef4444;
-    --social-bg: rgba(30, 41, 59, 0.65);
+    --text-h: #f1f5f9;
+    --bg: #0f1115;
+    --border: #262b36;
+    --code-bg: #15181e;
+    --accent: #387ed1;
+    --accent-bg: rgba(56, 126, 209, 0.12);
+    --accent-border: rgba(56, 126, 209, 0.45);
+    --profit: #26a69a;
+    --loss: #df514c;
+    --social-bg: #1b1f27;
     --shadow:
       rgba(0, 0, 0, 0.5) 0 14px 30px -8px, rgba(0, 0, 0, 0.3) 0 6px 12px -4px;
   }

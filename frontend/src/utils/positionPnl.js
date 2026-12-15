@@ -11,11 +11,12 @@ export function getPositionLtp(position, {
   const quote = quotes.find((item) => item.symbol === symbol && (!item.market || item.market === market));
   const activeTickPrice = activeTick?.symbol === symbol
     && activeTick?.market === market
-    && activeTick?.source !== 'yahoo-fallback'
+    && (!activeTick?.source || activeTick.source === 'yahoo-finance')
     ? activeTick.price
     : null;
-  const liveQuotePrice = quote?.source === 'yahoo-fallback' ? null : quote?.price;
-  const chartQuotePrice = symbol === activeSymbol && activeQuote?.source !== 'yahoo-fallback'
+  const liveQuotePrice = quote?.source && quote.source !== 'yahoo-finance' ? null : quote?.price;
+  const chartQuotePrice = symbol === activeSymbol
+    && (!activeQuote?.source || activeQuote.source === 'yahoo-finance')
     ? activeQuote?.price
     : null;
   const avgPrice = Number(position?.avgPrice ?? position?.avgBuyPrice);

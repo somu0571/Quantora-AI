@@ -14,7 +14,10 @@ function Protected({ children }) {
   const { isAuthenticated, loading } = useAuth();
   const location = useLocation();
   if (loading) return <div className="page-loading">Loading Quantora AI…</div>;
-  if (!isAuthenticated) return <Navigate to="/auth" replace state={{ from: location.pathname }} />;
+  if (!isAuthenticated) {
+    const from = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to="/login" replace state={{ from }} />;
+  }
   return children;
 }
 
@@ -25,7 +28,7 @@ function UnauthorizedRedirect() {
   useEffect(() => {
     const handleUnauthorized = () => {
       logout();
-      navigate('/auth', { replace: true });
+      navigate('/login', { replace: true });
     };
     window.addEventListener('quantora:unauthorized', handleUnauthorized);
     return () => window.removeEventListener('quantora:unauthorized', handleUnauthorized);
@@ -43,6 +46,7 @@ export default function App() {
           <UnauthorizedRedirect />
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/login" element={<AuthPage />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/terminal" element={<Protected><TradingPage /></Protected>} />
             <Route path="/ai-lab" element={<Protected><AiLabPage /></Protected>} />

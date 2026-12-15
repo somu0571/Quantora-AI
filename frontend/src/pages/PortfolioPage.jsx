@@ -8,6 +8,17 @@ import { getPositionLtp, getPositionMarketValue, getPositionPnl } from '../utils
 import Navbar from '../components/Navbar';
 
 const AI_BASE = import.meta.env.VITE_AI_URL || 'http://127.0.0.1:8000';
+const WS_BASE = (import.meta.env.VITE_WS_URL || 'ws://localhost:4000').replace(/\/$/, '');
+
+function subscribePositionSymbols(socket, portfolios) {
+  if (socket.readyState !== WebSocket.OPEN) return;
+  ['IN', 'US'].forEach((market) => {
+    const symbols = [...new Set(portfolios
+      .filter((portfolio) => portfolio.market === market)
+      .flatMap((portfolio) => (portfolio.positions || []).map((position) => position.symbol)))];
+    socket.send(JSON.stringify({ type: 'subscribe', market, symbols }));
+  });
+}
 
 export default function PortfolioPage() {
   const { logout } = useAuth();
@@ -24,7 +35,11 @@ export default function PortfolioPage() {
   const [orderError, setOrderError] = useState('');
   const [orderFilter, setOrderFilter] = useState('ALL');
   const [market, setMarket] = useState('IN');
-  const tickDirectionsRef = useRef(new Map());
+  const socketRef = useRef(null);
+  const portfoliosRef = useRef(portfolios);
+  useEffect(() => {
+    portfoliosRef.current = portfolios;
+  }, [portfolios]);
   useEffect(() => {
     let active = true;
     const loadPortfolios = async () => {
@@ -73,35 +88,58 @@ export default function PortfolioPage() {
         }
       }
     };
-    loadPortfolios();
-    loadOrders();
-    const timer = window.setInterval(() => {
+    const refresh = () => {
       loadPortfolios();
       loadOrders();
-    }, 10000);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 10000);
+    window.addEventListener('quantora:paper-trade-updated', refresh);
     return () => {
       active = false;
       window.clearInterval(timer);
+      window.removeEventListener('quantora:paper-trade-updated', refresh);
     };
   }, []);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      const nextTickPrices = {};
-      portfolios.forEach((portfolio) => {
-        (portfolio.positions || []).forEach((position) => {
-          const basePrice = Number(position.currentPrice ?? position.ltp);
-          if (position.livePriceAvailable === false || !Number.isFinite(basePrice) || basePrice <= 0) return;
-          const key = `${portfolio.market}:${position.symbol}`;
-          const direction = tickDirectionsRef.current.get(key) || -1;
-          tickDirectionsRef.current.set(key, -direction);
-          const step = Math.max(0.01, basePrice * 0.00002);
-          nextTickPrices[key] = Math.max(0.01, Number((basePrice + direction * step).toFixed(2)));
+    const socket = new WebSocket(`${WS_BASE}/ws/market`);
+    socketRef.current = socket;
+    socket.onopen = () => subscribePositionSymbols(socket, portfoliosRef.current);
+    socket.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload.type !== 'ticks') return;
+        const nextTickPrices = {};
+        ['IN', 'US'].forEach((quoteMarket) => {
+          (payload.quotes?.[quoteMarket] || []).forEach((quote) => {
+            const price = Number(quote.price);
+            if (quote.source !== 'yahoo-finance' || !Number.isFinite(price) || price <= 0) return;
+            nextTickPrices[`${quoteMarket}:${quote.symbol}`] = price;
+          });
         });
-      });
-      setPositionTickPrices(nextTickPrices);
-    }, 1000);
-    return () => window.clearInterval(timer);
+        setPositionTickPrices((previous) => {
+          const nextKeys = Object.keys(nextTickPrices);
+          const previousKeys = Object.keys(previous);
+          if (
+            nextKeys.length === previousKeys.length
+            && nextKeys.every((key) => previous[key] === nextTickPrices[key])
+          ) return previous;
+          return nextTickPrices;
+        });
+      } catch (error) {
+        console.error('Unable to process market price update:', error);
+      }
+    };
+    return () => {
+      socket.close();
+      socketRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (socket) subscribePositionSymbols(socket, portfolios);
   }, [portfolios]);
 
   function getLivePositionPrice(position, portfolio) {
@@ -267,7 +305,7 @@ export default function PortfolioPage() {
                 <tbody>{tagStats.map((item) => (
                   <tr key={`${item.market}-${item.setupTag}`}>
                     <td>{item.market}</td><td>{item.setupTag}</td><td>{item.trades}</td><td>{item.wins}</td>
-                    <td className={item.realizedPnl >= 0 ? 'positive' : 'negative'}>{formatMoney(item.realizedPnl, item.currency || 'USD')}</td>
+                    <td className={pnlColorClass(item.realizedPnl)}>{formatMoney(item.realizedPnl, item.currency || 'USD')}</td>
                     <td>{Number(item.winRate).toFixed(2)}%</td>
                   </tr>
                 ))}</tbody>

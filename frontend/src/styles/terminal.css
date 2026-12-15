@@ -1,23 +1,23 @@
 :root {
-  --kite-canvas: #121212;
-  --kite-surface: #181818;
-  --kite-elevated: #1e1e1e;
-  --kite-hover: #202020;
-  --kite-input: #141414;
+  --kite-canvas: #0f1115;
+  --kite-surface: #15181e;
+  --kite-elevated: #1b1f27;
+  --kite-hover: #252b36;
+  --kite-input: #0f1115;
 
-  --kite-border: #2a2a2a;
-  --kite-row-border: #242424;
+  --kite-border: #262b36;
+  --kite-row-border: #262b36;
 
   --kite-blue: #387ed1;
   --kite-blue-hover: #2f6db8;
   --kite-red: #df514c;
   --kite-red-hover: #c9423d;
   --kite-orange: #ff5722;
-  --kite-green: #4caf50;
+  --kite-green: #26a69a;
   --kite-amber: #f59e0b;
 
-  --kite-text: #e0e0e0;
-  --kite-muted: #8a8a8a;
+  --kite-text: #e2e8f0;
+  --kite-muted: #94a3b8;
 
   color-scheme: dark;
 }
@@ -114,6 +114,45 @@
   grid-template-columns: 284px minmax(0, 1fr);
 }
 
+.quantora-terminal.app-page {
+  min-height: 100vh;
+  background: #0f1115;
+  color: #e2e8f0;
+}
+
+.quantora-terminal.app-page .portfolio-card,
+.quantora-terminal.app-page .health-panel,
+.quantora-terminal.app-page .lab-model-panel,
+.quantora-terminal.app-page .lab-diagnostics-panel,
+.quantora-terminal.app-page .comparison-panel,
+.quantora-terminal.app-page .replay-panel,
+.quantora-terminal.app-page .tag-performance-panel {
+  border-color: #262b36;
+  background: #15181e;
+}
+
+.quantora-terminal.app-page .lab-model-status-card,
+.quantora-terminal.app-page .lab-param-grid input {
+  border-color: #262b36;
+  background: #0f1115;
+}
+
+.quantora-terminal.app-page .lab-compare-button,
+.quantora-terminal.app-page .replay-controls button,
+.quantora-terminal.app-page .replay-controls select {
+  border-color: #303744;
+  background: #1b1f27;
+}
+
+.quantora-terminal.app-page .portfolio-card-header,
+.quantora-terminal.app-page .portfolio-summary,
+.quantora-terminal.app-page .portfolio-table-wrap th,
+.quantora-terminal.app-page .portfolio-table-wrap td,
+.quantora-terminal.app-page .tag-performance-panel th,
+.quantora-terminal.app-page .tag-performance-panel td {
+  border-color: #262b36;
+}
+
 .quantora-terminal.app-page .lab-controls {
   min-width: 0;
   align-self: start;
@@ -123,12 +162,53 @@
 
 .quantora-terminal.app-page .lab-results {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   overflow-x: hidden;
 }
 
-.quantora-terminal.app-page .lab-results .empty-panel {
-  height: 220px;
-  min-height: 160px;
+.quantora-terminal.app-page .lab-results > .lab-model-panel,
+.quantora-terminal.app-page .lab-results > .lab-diagnostics-panel,
+.quantora-terminal.app-page .lab-results > .comparison-panel,
+.quantora-terminal.app-page .lab-results > .replay-panel,
+.quantora-terminal.app-page .lab-results > .tag-performance-panel,
+.quantora-terminal.app-page .lab-results > .metrics-grid,
+.quantora-terminal.app-page .lab-results > .equity-chart,
+.quantora-terminal.app-page .lab-results > .empty-panel,
+.quantora-terminal.app-page .lab-results > .audit-feed,
+.quantora-terminal.app-page .lab-results > h3 {
+  margin: 0;
+}
+
+.quantora-terminal.app-page .lab-results > .equity-chart,
+.quantora-terminal.app-page .lab-results > .empty-panel {
+  height: 240px;
+  min-height: 240px;
+}
+
+.quantora-terminal.app-page .lab-results .replay-panel {
+  min-height: 240px;
+}
+
+.quantora-terminal.app-page .lab-results .replay-panel .kite-chart-wrap {
+  height: 240px;
+  min-height: 240px;
+}
+
+.quantora-terminal.app-page .lab-results .replay-panel .lightweight-chart {
+  height: 210px;
+  min-height: 210px;
+}
+
+.quantora-terminal.app-page .lab-results .lab-tag-performance {
+  margin-bottom: 0;
+  overflow: visible;
+}
+
+.quantora-terminal.app-page .lab-results .lab-tag-performance .comparison-table-wrap {
+  max-width: 100%;
+  overflow: auto;
 }
 
 @media (max-width: 1000px) {
@@ -3984,6 +4064,12 @@ main {
   color: #94a3b8 !important;
 }
 
+.quantora-terminal .positive,
+.quantora-terminal .negative,
+.quantora-terminal .pnl-neutral {
+  font-variant-numeric: tabular-nums;
+}
+
 .quantora-terminal .equity-strip {
   height: auto;
   min-height: 48px;
@@ -4612,7 +4698,20 @@ main {
 }
 
 .quantora-terminal:not(.app-page) .watch-quote span {
-  font-size: 9px;
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.quantora-terminal:not(.app-page) .stock-range {
+  min-width: 185px;
+  gap: 3px;
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantora-terminal:not(.app-page) .stock-range span {
+  white-space: nowrap;
 }
 
 .quantora-terminal:not(.app-page) .watch-row-actions {

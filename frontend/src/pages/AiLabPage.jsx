@@ -3,7 +3,7 @@ import { fetchSymbolHistory } from '../services/market.service';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import LivePriceChart from '../components/LivePriceChart';
-import { formatMoney } from '../utils/currency';
+import { formatMoney, pnlColorClass } from '../utils/currency';
 import { normalizeOhlcvCandles } from '../utils/ohlcv';
 import { fetchPaperPortfolios, fetchPaperSetupTagStats } from '../services/paperTrading.service';
 import { isUnauthorizedError } from '../services/api';
@@ -58,20 +58,38 @@ export default function AiLabPage() {
 
   useEffect(() => {
     let active = true;
-    fetchPaperPortfolios().then(async (portfolios) => {
-      const groupedStats = await Promise.all(portfolios.map(async (portfolio) => {
-        const portfolioId = portfolio._id || portfolio.id;
-        if (!portfolioId) return [];
-        const stats = await fetchPaperSetupTagStats(portfolioId);
-        return stats.map((item) => ({ ...item, currency: portfolio.currency, market: portfolio.market }));
-      }));
-      if (active) setTagStats(groupedStats.flat());
-    }).catch((err) => {
-      if (active && !isUnauthorizedError(err)) {
-        setTagStatsError(err.message || 'Setup-tag stats are unavailable.');
+    let loadingStats = false;
+    const refreshTagStats = async () => {
+      if (loadingStats) return;
+      loadingStats = true;
+      try {
+        const portfolios = await fetchPaperPortfolios();
+        const groupedStats = await Promise.all(portfolios.map(async (portfolio) => {
+          const portfolioId = portfolio._id || portfolio.id;
+          if (!portfolioId) return [];
+          const stats = await fetchPaperSetupTagStats(portfolioId);
+          return stats.map((item) => ({ ...item, currency: portfolio.currency, market: portfolio.market }));
+        }));
+        if (active) {
+          setTagStats(groupedStats.flat());
+          setTagStatsError('');
+        }
+      } catch (error) {
+        if (active && !isUnauthorizedError(error)) {
+          setTagStatsError(error.message || 'Setup-tag stats are unavailable.');
+        }
+      } finally {
+        loadingStats = false;
       }
-    });
-    return () => { active = false; };
+    };
+    refreshTagStats();
+    const timer = window.setInterval(refreshTagStats, 10000);
+    window.addEventListener('quantora:paper-trade-updated', refreshTagStats);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('quantora:paper-trade-updated', refreshTagStats);
+    };
   }, []);
   function changeMarket(nextMarket) {
     setMarket(nextMarket);
@@ -389,23 +407,6 @@ export default function AiLabPage() {
               </div>
             </section>
           )}
-          <section className="tag-performance-panel lab-tag-performance">
-            <h3>Setup tag performance</h3>
-            {tagStatsError && <p className="form-error">{tagStatsError}</p>}
-            {tagStats.length ? (
-              <div className="comparison-table-wrap">
-                <table>
-                  <thead><tr><th>Market</th><th>Setup</th><th>Trades</th><th>Win Rate</th><th>Realized P&amp;L</th></tr></thead>
-                  <tbody>{tagStats.map((item) => (
-                    <tr key={`${item.market}-${item.setupTag}`}>
-                      <td>{item.market}</td><td>{item.setupTag}</td><td>{item.trades}</td><td>{Number(item.winRate).toFixed(2)}%</td>
-                      <td className={item.realizedPnl >= 0 ? 'positive' : 'negative'}>{formatMoney(item.realizedPnl, item.currency || 'USD')}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            ) : !tagStatsError && <p>Filled tagged exits populate setup-level outcomes here.</p>}
-          </section>
           <section className="replay-panel">
             <div className="replay-heading">
               <div><h3>Historical Replay</h3><span>{replayBars.length ? `${replayIndex + 1} / ${replayBars.length} bars` : 'Run a backtest to load historical bars'}</span></div>
@@ -428,6 +429,23 @@ export default function AiLabPage() {
           </section>
           <h3>Execution audit feed</h3>
           <div className="audit-feed">{log.map((item, i) => <div key={i}><span>{item.time}</span>{item.text}</div>)}</div>
+          <section className="tag-performance-panel lab-tag-performance">
+            <h3>Setup tag performance</h3>
+            {tagStatsError && <p className="form-error">{tagStatsError}</p>}
+            {tagStats.length ? (
+              <div className="comparison-table-wrap">
+                <table>
+                  <thead><tr><th>Market</th><th>Setup</th><th>Trades</th><th>Win Rate</th><th>Realized P&amp;L</th></tr></thead>
+                  <tbody>{tagStats.map((item) => (
+                    <tr key={`${item.market}-${item.setupTag}`}>
+                      <td>{item.market}</td><td>{item.setupTag}</td><td>{item.trades}</td><td>{Number(item.winRate).toFixed(2)}%</td>
+                      <td className={pnlColorClass(item.realizedPnl)}>{formatMoney(item.realizedPnl, item.currency || 'USD')}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : !tagStatsError && <p>Filled tagged exits populate setup-level outcomes here.</p>}
+          </section>
         </section>
       </div>
     </main>

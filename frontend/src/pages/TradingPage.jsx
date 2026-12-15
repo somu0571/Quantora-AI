@@ -27,6 +27,11 @@ function getCurrency(market) {
   return market === 'IN' ? 'INR' : 'USD';
 }
 
+function formatOptionalMoney(value, currency) {
+  const price = Number(value);
+  return Number.isFinite(price) && price > 0 ? formatMoney(price, currency) : '—';
+}
+
 function quoteToPrices(bars) {
   return bars
     .map((bar) => Number(bar.close))
@@ -50,6 +55,10 @@ function getDefaultLongBrackets(entryPrice, atrValue) {
     stopLoss: Number((entryPrice - spread).toFixed(8)),
     target: Number((entryPrice + spread * 1.5).toFixed(8)),
   };
+}
+
+function announcePaperTradeUpdate() {
+  window.dispatchEvent(new Event('quantora:paper-trade-updated'));
 }
 
 export default function TradingPage() {
@@ -127,8 +136,6 @@ export default function TradingPage() {
   const lastExternalPriceRef = useRef(null);
   const lastExternalQuoteRef = useRef(null);
   const activeQuoteRef = useRef(null);
-  const tickPulseDirectionRef = useRef(-1);
-  const positionTickDirectionsRef = useRef(new Map());
   const lastExternalTickAtRef = useRef(0);
   const latestStateRef = useRef(null);
 
@@ -209,6 +216,7 @@ export default function TradingPage() {
       quotesMap,
       riskSizedQuantity,
       symbol,
+      activeMarket: market,
       signal: ai,
       quote: activeQuote,
       dailyPnL,
@@ -226,32 +234,7 @@ export default function TradingPage() {
         riskSizedQuantity,
       },
     };
-  }, [
-    activePortfolio,
-    activeQuote,
-    ai,
-    allowShort,
-    autoScope,
-    autoTrade,
-    cooldownSeconds,
-    dailyLossPercent,
-    history,
-    interval,
-    market,
-    maxPositions,
-    minConfidence,
-    orderQuantity,
-    orders,
-    portfolios,
-    positions,
-    quotes,
-    positionTickPrices,
-    riskSizedQuantity,
-    skipOnAnomaly,
-    symbol,
-    tick,
-    token,
-  ]);
+  });
 
   const notify = useCallback((message, type = 'success') => {
     setToast({ message, type });
@@ -365,7 +348,14 @@ export default function TradingPage() {
     socketRef.current = socket;
     socket.onopen = () => {
       setFeedStatus('live');
-      socket.send(JSON.stringify({ type: 'subscribe', market, symbols: [symbol] }));
+      const positionSymbols = (latestStateRef.current.positions || [])
+        .filter((position) => (position.market || market) === market)
+        .map((position) => position.symbol);
+      socket.send(JSON.stringify({
+        type: 'subscribe',
+        market,
+        symbols: [...new Set([symbol, ...positionSymbols])],
+      }));
     };
     socket.onmessage = (event) => {
       try {
@@ -386,7 +376,8 @@ export default function TradingPage() {
           setTick({ ...quote, symbol, market, direction, ts: payload.ts });
         }
         setFeedStatus('live');
-      } catch {
+      } catch (error) {
+        console.error('Unable to process market price update:', error);
         setTick(null);
         setFeedStatus('connecting');
       }
@@ -406,37 +397,28 @@ export default function TradingPage() {
   }, [market, symbol]);
 
   useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    const positionSymbols = positions
+      .filter((position) => (position.market || market) === market)
+      .map((position) => position.symbol);
+    socket.send(JSON.stringify({
+      type: 'subscribe',
+      market,
+      symbols: [...new Set([symbol, ...positionSymbols])],
+    }));
+  }, [market, positions, symbol]);
+
+  useEffect(() => {
     if (feedStatus !== 'live') return undefined;
     const timer = window.setInterval(() => {
-      const externalTickIsFresh = lastExternalTickAtRef.current
-        && Date.now() - lastExternalTickAtRef.current < 5000;
-      if (!externalTickIsFresh) {
-        const quote = activeQuoteRef.current || lastExternalQuoteRef.current;
-        const basePrice = Number(quote?.price) || Number(lastExternalPriceRef.current);
-        if (quote && quote.symbol === symbol && Number.isFinite(basePrice) && basePrice > 0) {
-          const direction = tickPulseDirectionRef.current;
-          tickPulseDirectionRef.current *= -1;
-          const step = Math.max(0.01, basePrice * 0.00002);
-          const price = Math.max(0.01, Number((basePrice + direction * step).toFixed(2)));
-          const changePercent = Number(quote.changePercent || 0)
-            + ((price / basePrice) - 1) * 100;
-          setTick({
-            ...quote,
-            symbol,
-            market,
-            price,
-            changePercent,
-            direction,
-            ts: Date.now(),
-          });
-        }
-      }
-
       const nextTickPrices = {};
       positions.forEach((position) => {
         const positionKey = `${market}:${position.symbol}`;
         const quote = quotes.find((item) => item.symbol === position.symbol);
-        const quotePrice = quote?.source === 'yahoo-fallback' ? 0 : Number(quote?.price);
+        const quotePrice = quote?.source && quote.source !== 'yahoo-finance'
+          ? 0
+          : Number(quote?.price);
         const activeTickPrice = position.symbol === symbol
           && lastExternalTickAtRef.current
           && Date.now() - lastExternalTickAtRef.current < 5000
@@ -447,12 +429,17 @@ export default function TradingPage() {
           : 0;
         const basePrice = activeTickPrice || quotePrice || backendLivePrice;
         if (!Number.isFinite(basePrice) || basePrice <= 0) return;
-        const direction = positionTickDirectionsRef.current.get(positionKey) || -1;
-        positionTickDirectionsRef.current.set(positionKey, -direction);
-        const step = Math.max(0.01, basePrice * 0.00002);
-        nextTickPrices[positionKey] = Math.max(0.01, Number((basePrice + direction * step).toFixed(2)));
+        nextTickPrices[positionKey] = basePrice;
       });
-      setPositionTickPrices(nextTickPrices);
+      setPositionTickPrices((previous) => {
+        const nextKeys = Object.keys(nextTickPrices);
+        const previousKeys = Object.keys(previous);
+        if (
+          nextKeys.length === previousKeys.length
+          && nextKeys.every((key) => previous[key] === nextTickPrices[key])
+        ) return previous;
+        return nextTickPrices;
+      });
     }, 1000);
     return () => window.clearInterval(timer);
   }, [feedStatus, market, positions, quotes, symbol]);
@@ -640,7 +627,6 @@ export default function TradingPage() {
     lastExternalPriceRef.current = null;
     lastExternalQuoteRef.current = null;
     lastExternalTickAtRef.current = 0;
-    tickPulseDirectionRef.current = -1;
     setPrice('');
   }, [symbol]);
 
@@ -828,6 +814,7 @@ export default function TradingPage() {
       const filledPrice = result.order?.filledPrice ?? activeQuote?.price;
       notify(`${side} ${quantity} ${symbol} filled at ${formatMoney(filledPrice, currency)}.`, 'success');
       await loadTradingData();
+      announcePaperTradeUpdate();
     } catch (error) {
       if (isUnauthorizedError(error)) return;
       notify(getOrderErrorMessage(error), 'error');
@@ -861,6 +848,7 @@ export default function TradingPage() {
       });
       notify(`Exited ${Math.abs(Number(position.quantity))} ${position.symbol} at ${formatMoney(result.order?.filledPrice ?? livePrice, currency)}.`, 'success');
       await loadTradingData();
+      announcePaperTradeUpdate();
     } catch (error) {
       if (isUnauthorizedError(error)) return;
       notify(error.message || `Could not exit ${position.symbol}.`, 'error');
@@ -952,6 +940,7 @@ export default function TradingPage() {
           ) || targetPortfolio;
           const confidence = Math.round(Number(signalData.confidence || 0) * 100);
           const signalName = signalData.signal || 'HOLD';
+          const threshold = Number(currentState.minConfidence);
           const heldQuantity = Math.floor(Number(
             targetPortfolio.positions?.find((position) => position.symbol === targetSymbol)?.quantity
           ) || 0);
@@ -973,14 +962,12 @@ export default function TradingPage() {
             continue;
           }
           const anomaly = signalData.models?.isolation_forest_anomaly;
-          const anomalyFlagged = anomaly?.flagged === true || anomaly?.is_anomaly === true;
-          if (currentState.skipOnAnomaly && anomalyFlagged) {
+          if (currentState.skipOnAnomaly && anomaly?.flagged === true) {
             appendAutoLog(
-              `${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (Isolation Forest anomaly, score ${Number(anomaly.anomaly_score || 0).toFixed(2)})`
+              `${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (Isolation Forest anomaly; confidence ${confidence}% / threshold ${threshold}%, score ${Number(anomaly.anomaly_score || 0).toFixed(2)})`
             );
             continue;
           }
-          const threshold = Number(currentState.minConfidence);
           if (confidence < threshold) {
             appendAutoLog(`${targetSymbol} • ${signalName} (${confidence}% conf) — Skipped (below ${threshold}% threshold)`);
             continue;
@@ -1112,6 +1099,7 @@ export default function TradingPage() {
             appendAutoLog(`[EXECUTED] ${targetSymbol} • ${signalName} qty=${orderQty} price=${formatMoney(fill, getCurrency(currentState.market))}`);
             notify(`Auto-trade: ${signalName} ${orderQty} ${targetSymbol} @ ${formatMoney(fill, getCurrency(currentState.market))}`, 'success');
             await loadTradingData();
+            announcePaperTradeUpdate();
           } finally {
             inFlightOrderRef.current = false;
           }
@@ -1313,7 +1301,10 @@ export default function TradingPage() {
                   </div>
                   <div className={`watch-quote ${quote.changePercent >= 0 ? 'positive' : 'negative'}`}>
                     <b>{formatMoney(quote.price, currency)}</b>
-                    <span>{quote.changePercent >= 0 ? '+' : ''}{Number(quote.changePercent || 0).toFixed(2)}%</span>
+                    <span>
+                      {quote.change >= 0 ? '+' : '−'}{formatMoney(Math.abs(Number(quote.change) || 0), currency)}
+                      {' · '}{quote.changePercent >= 0 ? '+' : ''}{Number(quote.changePercent || 0).toFixed(2)}%
+                    </span>
                   </div>
                 </div>
                 {quote.symbol === symbol && (
@@ -1366,9 +1357,8 @@ export default function TradingPage() {
                   <span className={displayedChangePercent >= 0 ? 'positive' : 'negative'}>{displayedChangePercent >= 0 ? '+' : ''}{displayedChangePercent.toFixed(2)}%</span>
                 </div>
                 <div className="stock-range">
-                  <span>H {formatMoney(activeQuote?.dayHigh, currency)}</span>
-                  <i>·</i>
-                  <span>L {formatMoney(activeQuote?.dayLow, currency)}</span>
+                  <span>O {formatOptionalMoney(activeQuote?.open, currency)} · H {formatOptionalMoney(activeQuote?.dayHigh, currency)}</span>
+                  <span>L {formatOptionalMoney(activeQuote?.dayLow, currency)} · C {formatOptionalMoney(displayedPrice, currency)}</span>
                 </div>
               </div>
               <div className="stock-header-controls">

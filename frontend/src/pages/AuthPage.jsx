@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import './AuthPage.css';
 
@@ -8,8 +8,18 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
 export default function AuthPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const auth = useAuth();
-  const [mode, setMode] = useState('login');
+  const fromState = location.state?.from;
+  const requestedPath = typeof fromState === 'string'
+    ? fromState
+    : fromState && `${fromState.pathname || ''}${fromState.search || ''}${fromState.hash || ''}`;
+  const redirectTo = requestedPath?.startsWith('/')
+    && !requestedPath.startsWith('//')
+    && !['/auth', '/login'].includes(requestedPath)
+    ? requestedPath
+    : '/terminal';
+  const [mode, setMode] = useState(location.state?.mode === 'register' ? 'register' : 'login');
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({ name: '', email: '', password: '', otp: '', newPassword: '' });
   const [error, setError] = useState('');
@@ -60,7 +70,7 @@ export default function AuthPage() {
     try {
       if (mode === 'login') {
         await auth.login(form.email, form.password);
-        navigate('/terminal', { replace: true });
+        navigate(redirectTo, { replace: true });
       } else if (mode === 'register' && step === 1) {
         await auth.sendRegisterOtp(form.name, form.email, form.password);
         setStep(2);
@@ -68,7 +78,7 @@ export default function AuthPage() {
         setNotice(`A verification code was sent to ${form.email}.`);
       } else if (mode === 'register') {
         await auth.verifyRegisterOtp(form.email, form.otp);
-        navigate('/terminal', { replace: true });
+        navigate(redirectTo, { replace: true });
       } else if (step === 1) {
         await auth.sendResetOtp(form.email);
         setStep(2);
@@ -116,7 +126,7 @@ export default function AuthPage() {
         idToken: response.credential,
         credential: response.credential,
       });
-      navigate('/terminal', { replace: true });
+      navigate(redirectTo, { replace: true });
     } catch (requestError) {
       setError(requestError.message || 'Google sign-in could not be completed.');
     } finally {
@@ -190,9 +200,8 @@ export default function AuthPage() {
 
           <div className="auth-tabs" role="tablist" aria-label="Account options">
             {[
-              ['login', 'Login'],
-              ['register', 'Register'],
-              ['forgot', 'Reset'],
+              ['login', 'Sign In'],
+              ['register', 'Create Account'],
             ].map(([tabMode, label]) => (
               <button
                 type="button"
