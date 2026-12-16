@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { fetchQuotes, fetchSymbolHistory } from '../services/market.service';
 import './HomePage.css';
 
-const AI_BASE = import.meta.env.VITE_AI_URL || 'http://127.0.0.1:8000';
+const AI_BASE = import.meta.env.VITE_AI_URL ?? (import.meta.env.PROD ? '' : 'http://127.0.0.1:8000');
 const WATCHLIST = [
   { symbol: 'RELIANCE', market: 'IN' },
   { symbol: 'TCS', market: 'IN' },

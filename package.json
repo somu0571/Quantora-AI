@@ -1,0 +1,7 @@
+{
+  "name": "quantora-ai",
+  "private": true,
+  "scripts": {
+    "postinstall": "npm install --prefix backend"
+  }
+}

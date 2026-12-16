@@ -278,12 +278,16 @@ Valid SMTP settings are required for email registration and password-reset OTP d
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VITE_API_URL` | `http://localhost:4000/api/v1` | Backend REST API base URL |
+| `VITE_API_URL` | Empty on Vercel; `http://localhost:4000/api/v1` in development | Backend REST API base URL |
 | `VITE_WS_URL` | `ws://localhost:4000` | Backend WebSocket base URL |
-| `VITE_AI_URL` | `http://127.0.0.1:8000` | FastAPI service base URL |
+| `VITE_AI_URL` | Empty on Vercel; `http://127.0.0.1:8000` in development | FastAPI service base URL |
 | `VITE_GOOGLE_CLIENT_ID` | Empty | Enables Google sign-in; must match backend `GOOGLE_CLIENT_ID` |
 
 Restart Vite after changing environment variables. Values prefixed with `VITE_` are bundled into the browser application and must never contain secrets.
+
+### Vercel deployment
+
+Deploy from the repository root. Vercel builds the frontend and routes the Node and Python APIs through same-origin serverless functions. Configure `MONGODB_URI` with the MongoDB Atlas connection string and set `JWT_SECRET` in the Vercel project environment. Set `FRONTEND_URL` when using a custom domain; Vercel deployment URLs are also allowed automatically. Leave `VITE_API_URL` and `VITE_AI_URL` unset (or empty) to use same-origin `/api/...` routes. Since Vercel serverless functions do not provide the persistent market WebSocket, the terminal falls back to polling market quotes every four seconds.
 
 ### AI service process environment
 

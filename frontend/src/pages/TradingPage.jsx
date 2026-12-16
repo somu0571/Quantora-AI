@@ -9,8 +9,9 @@ import { formatMoney, pnlColorClass } from '../utils/currency';
 import { getPositionLtp, getPositionMarketValue, getPositionPnl } from '../utils/positionPnl';
 import { normalizeOhlcvCandles } from '../utils/ohlcv';
 
-const AI_BASE = import.meta.env.VITE_AI_URL || 'http://127.0.0.1:8000';
-const WS_BASE = (import.meta.env.VITE_WS_URL || 'ws://localhost:4000').replace(/\/$/, '');
+const AI_BASE = import.meta.env.VITE_AI_URL ?? (import.meta.env.PROD ? '' : 'http://127.0.0.1:8000');
+const WS_BASE = (import.meta.env.VITE_WS_URL
+  || (import.meta.env.PROD ? window.location.origin.replace(/^http/, 'ws') : 'ws://localhost:4000')).replace(/\/$/, '');
 const AI_OFFLINE_MESSAGE = 'AI Engine offline — run: python -m uvicorn app.main:app --reload --port 8000';
 const EMPTY_POSITIONS = [];
 
@@ -300,22 +301,17 @@ export default function TradingPage() {
 
   useEffect(() => {
     let active = true;
-    const refreshQuotes = () => {
-      fetchQuotes(market)
-        .then((nextQuotes) => {
-          if (active) setQuotes(nextQuotes);
-        })
-        .catch((error) => {
-          if (active) notify(error.message || 'Market quotes are unavailable.', 'error');
-        });
-    };
-    refreshQuotes();
-    const timer = window.setInterval(refreshQuotes, 10000);
+    fetchQuotes(market, [symbol])
+      .then((nextQuotes) => {
+        if (active) setQuotes(nextQuotes);
+      })
+      .catch((error) => {
+        if (active) notify(error.message || 'Market quotes are unavailable.', 'error');
+      });
     return () => {
       active = false;
-      window.clearInterval(timer);
     };
-  }, [market, notify]);
+  }, [market, notify, symbol]);
 
   useEffect(() => {
     let active = true;
@@ -344,9 +340,81 @@ export default function TradingPage() {
   }, [symbol, market, interval, notify, symbolLoadNonce]);
 
   useEffect(() => {
-    const socket = new WebSocket(`${WS_BASE}/ws/market`);
+    let active = true;
+    let fallbackTimer = null;
+    let streamTimeout = null;
+    let polling = false;
+    const pollQuotes = async () => {
+      if (!active || polling) return;
+      polling = true;
+      try {
+        const nextQuotes = await fetchQuotes(market, [symbol]);
+        if (!active) return;
+        setQuotes(nextQuotes);
+        const quote = nextQuotes.find((item) => item.symbol === symbol);
+        if (quote) {
+          const currentPrice = Number(quote.price);
+          const previousPrice = Number(lastExternalPriceRef.current);
+          const direction = Number.isFinite(previousPrice)
+            ? Math.sign(currentPrice - previousPrice)
+            : 0;
+          lastExternalPriceRef.current = currentPrice;
+          lastExternalQuoteRef.current = quote;
+          lastExternalTickAtRef.current = Date.now();
+          setTick({ ...quote, symbol, market, direction, ts: Date.now() });
+        }
+        setFeedStatus('live');
+      } catch (error) {
+        if (active) {
+          setFeedStatus('connecting');
+          notify(error.message || 'Market quotes are unavailable.', 'error');
+        }
+      } finally {
+        polling = false;
+      }
+    };
+    const startFallbackPolling = () => {
+      if (!active || fallbackTimer !== null) return;
+      pollQuotes();
+      fallbackTimer = window.setInterval(pollQuotes, 4000);
+    };
+    const stopFallbackPolling = () => {
+      if (fallbackTimer === null) return;
+      window.clearInterval(fallbackTimer);
+      fallbackTimer = null;
+    };
+    const watchStream = () => {
+      if (streamTimeout !== null) window.clearTimeout(streamTimeout);
+      streamTimeout = window.setTimeout(() => {
+        setTick(null);
+        setFeedStatus('connecting');
+        startFallbackPolling();
+      }, 7000);
+    };
+
+    if (typeof WebSocket === 'undefined') {
+      startFallbackPolling();
+      return () => {
+        active = false;
+        stopFallbackPolling();
+      };
+    }
+
+    let socket;
+    try {
+      socket = new WebSocket(`${WS_BASE}/ws/market`);
+    } catch {
+      startFallbackPolling();
+      return () => {
+        active = false;
+        stopFallbackPolling();
+      };
+    }
     socketRef.current = socket;
     socket.onopen = () => {
+      if (!active) return;
+      stopFallbackPolling();
+      watchStream();
       setFeedStatus('live');
       const positionSymbols = (latestStateRef.current.positions || [])
         .filter((position) => (position.market || market) === market)
@@ -358,9 +426,12 @@ export default function TradingPage() {
       }));
     };
     socket.onmessage = (event) => {
+      if (!active) return;
       try {
         const payload = JSON.parse(event.data);
         if (payload.type !== 'ticks') return;
+        stopFallbackPolling();
+        watchStream();
         const list = payload.quotes?.[market] || [];
         if (list.length) setQuotes(list);
         const quote = list.find((item) => item.symbol === symbol);
@@ -383,18 +454,25 @@ export default function TradingPage() {
       }
     };
     socket.onerror = () => {
+      if (!active) return;
       setTick(null);
       setFeedStatus('connecting');
+      startFallbackPolling();
     };
     socket.onclose = () => {
+      if (!active) return;
       setTick(null);
       setFeedStatus('connecting');
+      startFallbackPolling();
     };
     return () => {
+      active = false;
       socket.close();
       socketRef.current = null;
+      stopFallbackPolling();
+      if (streamTimeout !== null) window.clearTimeout(streamTimeout);
     };
-  }, [market, symbol]);
+  }, [market, notify, symbol]);
 
   useEffect(() => {
     const socket = socketRef.current;

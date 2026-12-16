@@ -8,7 +8,7 @@ import { normalizeOhlcvCandles } from '../utils/ohlcv';
 import { fetchPaperPortfolios, fetchPaperSetupTagStats } from '../services/paperTrading.service';
 import { isUnauthorizedError } from '../services/api';
 
-const AI_BASE = import.meta.env.VITE_AI_URL || 'http://127.0.0.1:8000';
+const AI_BASE = import.meta.env.VITE_AI_URL ?? (import.meta.env.PROD ? '' : 'http://127.0.0.1:8000');
 
 export default function AiLabPage() {
   const { logout } = useAuth();

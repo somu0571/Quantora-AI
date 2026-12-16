@@ -1,18 +1,36 @@
 const mongoose = require('mongoose');
 
-async function connectDB() {
+let connectionPromise;
+
+mongoose.connection.on('disconnected', () => {
+  console.warn('MongoDB disconnected');
+  connectionPromise = null;
+});
+
+function connectDB() {
   const uri = process.env.MONGODB_URI;
 
   if (!uri) {
     throw new Error('MONGODB_URI is not defined in environment variables');
   }
 
-  mongoose.connection.on('disconnected', () => {
-    console.warn('MongoDB disconnected');
-  });
+  if (mongoose.connection.readyState === 1) {
+    return Promise.resolve(mongoose.connection);
+  }
 
-  await mongoose.connect(uri);
-  console.log('Connected to MongoDB');
+  if (!connectionPromise) {
+    connectionPromise = mongoose.connect(uri)
+      .then(() => {
+        console.log('Connected to MongoDB');
+        return mongoose.connection;
+      })
+      .catch((error) => {
+        connectionPromise = null;
+        throw error;
+      });
+  }
+
+  return connectionPromise;
 }
 
 module.exports = connectDB;

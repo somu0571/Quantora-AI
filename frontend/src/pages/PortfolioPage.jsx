@@ -7,7 +7,7 @@ import { formatMoney, pnlColorClass } from '../utils/currency';
 import { getPositionLtp, getPositionMarketValue, getPositionPnl } from '../utils/positionPnl';
 import Navbar from '../components/Navbar';
 
-const AI_BASE = import.meta.env.VITE_AI_URL || 'http://127.0.0.1:8000';
+const AI_BASE = import.meta.env.VITE_AI_URL ?? (import.meta.env.PROD ? '' : 'http://127.0.0.1:8000');
 const WS_BASE = (import.meta.env.VITE_WS_URL || 'ws://localhost:4000').replace(/\/$/, '');
 
 function subscribePositionSymbols(socket, portfolios) {

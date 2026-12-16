@@ -1,4 +1,6 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+const API_BASE_URL = import.meta.env.VITE_API_URL
+  ?? (import.meta.env.PROD ? '' : 'http://localhost:4000/api/v1');
+const API_PREFIX = API_BASE_URL ? '' : '/api/v1';
 const TOKEN_KEYS = ['token', 'authToken', 'accessToken', 'quantora_token'];
 
 export function getStoredToken() {
@@ -47,7 +49,7 @@ export async function apiRequest(endpoint, {
     headers.Authorization = `Bearer ${authToken}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await fetch(`${API_BASE_URL}${API_PREFIX}${endpoint}`, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
