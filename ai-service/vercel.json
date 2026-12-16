@@ -1,9 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "",
-  "functions": {
-    "app/main.py": {
-      "maxDuration": 60
-    }
-  }
+  "buildCommand": ""
 }
