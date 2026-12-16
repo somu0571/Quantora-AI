@@ -2,16 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm --prefix backend install && npm --prefix frontend install && npm --prefix frontend run build",
   "outputDirectory": "frontend/dist",
-  "functions": {
-    "api/**/*.py": {
-      "excludeFiles": "{**/__pycache__/**,**/*.pyc,frontend/**,backend/**}"
-    }
-  },
   "rewrites": [
-    { "source": "/api/v1/signals/(.*)", "destination": "/api/ai.py" },
-    { "source": "/api/v1/backtest", "destination": "/api/ai.py" },
-    { "source": "/api/v1/backtest/(.*)", "destination": "/api/ai.py" },
-    { "source": "/api/v1/models/(.*)", "destination": "/api/ai.py" },
     { "source": "/api/(.*)", "destination": "/api/index.js" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
