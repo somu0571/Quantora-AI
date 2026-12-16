@@ -1,6 +1,9 @@
-from pathlib import Path
+﻿import os
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ai-service"))
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+AI_SERVICE_DIR = os.path.join(ROOT_DIR, "ai-service")
+if AI_SERVICE_DIR not in sys.path:
+    sys.path.insert(0, AI_SERVICE_DIR)
 
-from app.main import app
+from app.main import app  # noqa: E402, F401
