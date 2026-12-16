@@ -14,20 +14,18 @@ function connectDB() {
     throw new Error('MONGODB_URI is not defined in environment variables');
   }
 
-  if (mongoose.connection.readyState === 1) {
-    return Promise.resolve(mongoose.connection);
-  }
-
   if (!connectionPromise) {
-    connectionPromise = mongoose.connect(uri)
-      .then(() => {
-        console.log('Connected to MongoDB');
-        return mongoose.connection;
-      })
-      .catch((error) => {
-        connectionPromise = null;
-        throw error;
-      });
+    connectionPromise = mongoose.connection.readyState === 1
+      ? Promise.resolve(mongoose.connection)
+      : mongoose.connect(uri)
+        .then(() => {
+          console.log('Connected to MongoDB');
+          return mongoose.connection;
+        })
+        .catch((error) => {
+          connectionPromise = null;
+          throw error;
+        });
   }
 
   return connectionPromise;

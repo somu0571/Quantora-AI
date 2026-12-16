@@ -344,12 +344,14 @@ export default function TradingPage() {
     let fallbackTimer = null;
     let streamTimeout = null;
     let polling = false;
+    let pollErrorReported = false;
     const pollQuotes = async () => {
       if (!active || polling) return;
       polling = true;
       try {
         const nextQuotes = await fetchQuotes(market, [symbol]);
         if (!active) return;
+        pollErrorReported = false;
         setQuotes(nextQuotes);
         const quote = nextQuotes.find((item) => item.symbol === symbol);
         if (quote) {
@@ -365,7 +367,8 @@ export default function TradingPage() {
         }
         setFeedStatus('live');
       } catch (error) {
-        if (active) {
+        if (active && !pollErrorReported) {
+          pollErrorReported = true;
           setFeedStatus('connecting');
           notify(error.message || 'Market quotes are unavailable.', 'error');
         }
@@ -391,6 +394,14 @@ export default function TradingPage() {
         startFallbackPolling();
       }, 7000);
     };
+
+    if (import.meta.env.PROD && !import.meta.env.VITE_WS_URL) {
+      startFallbackPolling();
+      return () => {
+        active = false;
+        stopFallbackPolling();
+      };
+    }
 
     if (typeof WebSocket === 'undefined') {
       startFallbackPolling();
