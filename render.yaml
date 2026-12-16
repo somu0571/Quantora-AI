@@ -2,6 +2,7 @@ services:
   - type: web
     name: quantora-ai
     runtime: python
+    plan: free
     rootDir: ai-service
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
@@ -12,6 +13,7 @@ services:
   - type: web
     name: quantora-api
     runtime: node
+    plan: free
     rootDir: backend
     buildCommand: npm install
     startCommand: node src/server.js
