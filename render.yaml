@@ -1,5 +1,4 @@
 services:
-  # 1. FastAPI AI Engine
   - type: web
     name: quantora-ai
     runtime: python
@@ -10,7 +9,6 @@ services:
       - key: PYTHON_VERSION
         value: 3.12.0
 
-  # 2. Express Backend API
   - type: web
     name: quantora-api
     runtime: node
@@ -27,9 +25,9 @@ services:
       - key: GOOGLE_CLIENT_ID
         sync: false
 
-  # 3. Vite / React Frontend (Static Site)
-  - type: static
+  - type: web
     name: quantora-web
+    runtime: static
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
@@ -39,14 +37,8 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_AI_URL
-        fromService:
-          type: web
-          name: quantora-ai
-          property: host
+        sync: false
       - key: VITE_API_URL
-        fromService:
-          type: web
-          name: quantora-api
-          property: host
+        sync: false
       - key: VITE_GOOGLE_CLIENT_ID
         sync: false
